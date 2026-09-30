@@ -1,0 +1,183 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/view.php';
+require_once __DIR__ . '/includes/clicadelivery.php';
+require_once __DIR__ . '/includes/billing.php';
+$user = routerRequireAuth();
+routerRequireRole($user, ['platform_admin', 'manager', 'autonomous']);
+
+$accountId = (int) $user['account_id'];
+$form = [
+    'origin_label' => '', 'origin_postal_code' => '', 'origin_street' => '', 'origin_number' => '',
+    'origin_city' => '', 'origin_state' => '', 'destination_mode' => 'last_stop',
+    'destination_label' => '', 'destination_postal_code' => '', 'destination_street' => '',
+    'destination_number' => '', 'destination_city' => '', 'destination_state' => '', 'courier_id' => '', 'scheduled_for' => date('Y-m-d'),
+];
+$selected = [];
+$conflicted = [];
+$errors = [];
+$editJobId = (int) ($_POST['job_id'] ?? $_GET['edit'] ?? 0);
+$editJob = null;
+if($editJobId===0&&$user['account_type']==='company'){$integration=routerDb()->prepare("SELECT metadata_json FROM account_integrations WHERE account_id=? AND provider='clicadelivery' LIMIT 1");$integration->execute([$accountId]);$metadata=json_decode((string)($integration->fetchColumn()?:''),true);$origin=$metadata['origin']??[];$street=trim((string)($origin['address']??''));$number='';if(preg_match('/^(.+?),\s*(\d+)(?:\s*-.*)?$/u',$street,$parts)){$street=trim($parts[1]);$number=$parts[2];}$form=array_merge($form,['origin_label'=>(string)($origin['label']??$user['account_name']),'origin_postal_code'=>(string)($origin['postal_code']??''),'origin_street'=>$street,'origin_number'=>$number,'origin_city'=>(string)($origin['city']??''),'origin_state'=>(string)($origin['state']??'')]);}
+if($editJobId===0&&!empty($_GET['delivery_ids'])){$requested=array_values(array_unique(array_filter(array_map('intval',explode(',',(string)$_GET['delivery_ids'])))));if($requested){$marks=implode(',',array_fill(0,count($requested),'?'));$pick=routerDb()->prepare("SELECT id FROM deliveries WHERE account_id=? AND status='ready' AND id IN ($marks)");$pick->execute(array_merge([$accountId],$requested));$selected=array_map('intval',array_column($pick->fetchAll(),'id'));}}
+
+function routerRouteAddressFields(?string $address): array
+{
+    $fields = ['postal_code'=>'','street'=>'','number'=>'','city'=>'','state'=>''];
+    if (!$address) return $fields;
+    if (preg_match('/^(.*),\s*([^,]+),\s*([^,]+)\s*-\s*([A-Z]{2})(?:,\s*CEP\s*(\d{8}))?$/u', trim($address), $match)) {
+        return ['street'=>trim($match[1]),'number'=>trim($match[2]),'city'=>trim($match[3]),'state'=>$match[4],'postal_code'=>$match[5]??''];
+    }
+    return $fields;
+}
+
+if ($editJobId > 0) {
+    $stmt = routerDb()->prepare("SELECT rj.*, r.status AS execution_status FROM route_jobs rj LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rj.id=? AND rj.account_id=? LIMIT 1");
+    $stmt->execute([$editJobId, $accountId]);
+    $editJob = $stmt->fetch();
+    if (!$editJob) { http_response_code(404); exit('Rota não encontrada.'); }
+    if (in_array((string)($editJob['execution_status']??''), ['in_progress','completed'], true)) { http_response_code(409); exit('Esta rota já saiu para entrega e não pode mais ser editada.'); }
+    if ($editJob['status'] === 'cancelled' || ($editJob['execution_status']??'') === 'cancelled') { http_response_code(409); exit('Uma rota cancelada não pode ser editada.'); }
+    $payload = json_decode((string)($editJob['request_json']??''), true) ?: [];
+    $origin = $payload['origin']['fields'] ?? routerRouteAddressFields($editJob['origin_address']);
+    $destination = $payload['destination']['fields'] ?? routerRouteAddressFields($editJob['destination_address']);
+    $form = array_merge($form, [
+        'origin_label'=>(string)$editJob['origin_label'],'origin_postal_code'=>(string)($origin['postal_code']??''),'origin_street'=>(string)($origin['street']??''),'origin_number'=>(string)($origin['number']??''),'origin_city'=>(string)($origin['city']??''),'origin_state'=>(string)($origin['state']??''),
+        'destination_mode'=>(string)$editJob['destination_mode'],'destination_label'=>(string)($editJob['destination_label']??''),'destination_postal_code'=>(string)($destination['postal_code']??''),'destination_street'=>(string)($destination['street']??''),'destination_number'=>(string)($destination['number']??''),'destination_city'=>(string)($destination['city']??''),'destination_state'=>(string)($destination['state']??''),'courier_id'=>(string)($payload['courier_id']??''),'scheduled_for'=>(string)$editJob['scheduled_for'],
+    ]);
+    $stmt = routerDb()->prepare('SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=?');
+    $stmt->execute([$editJobId]);
+    $selected = array_map('intval', array_column($stmt->fetchAll(), 'delivery_id'));
+    if($selected){$marks=implode(',',array_fill(0,count($selected),'?'));$conflictStmt=routerDb()->prepare("SELECT DISTINCT rjd.delivery_id FROM route_job_deliveries rjd JOIN route_jobs rj ON rj.id=rjd.route_job_id LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rjd.route_job_id<>? AND rjd.delivery_id IN ($marks) AND rj.status<>'cancelled' AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled'))");$conflictStmt->execute(array_merge([$editJobId],$selected));$conflicted=array_map('intval',array_column($conflictStmt->fetchAll(),'delivery_id'));}
+}
+
+$deliverySql = "SELECT d.id,d.recipient_name,d.address_text,d.recipient_phone FROM deliveries d WHERE d.account_id=? AND ((d.status='ready' AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ax JOIN route_jobs aj ON aj.id=ax.route_job_id LEFT JOIN routes ar ON ar.route_job_id=aj.id WHERE ax.delivery_id=d.id AND aj.status<>'cancelled' AND (ar.id IS NULL OR ar.status NOT IN ('completed','cancelled'))))";
+$deliveryArgs = [$accountId];
+if ($selected) { $deliverySql .= ' OR d.id IN (' . implode(',', array_fill(0,count($selected),'?')) . ')'; $deliveryArgs = array_merge($deliveryArgs,$selected); }
+$deliverySql .= ') ORDER BY d.id DESC';
+$deliveryStmt = routerDb()->prepare($deliverySql);$deliveryStmt->execute($deliveryArgs);$deliveries=$deliveryStmt->fetchAll();
+$courierStmt = routerDb()->prepare("SELECT id, name, phone FROM couriers WHERE account_id = ? AND status = 'active' ORDER BY name");
+$courierStmt->execute([$accountId]);$couriers=$courierStmt->fetchAll();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if($editJobId===0)routerBillingAssertCapacity($accountId,'route');
+    routerVerifyCsrf();
+    foreach (array_keys($form) as $key) {
+        $form[$key] = trim((string) ($_POST[$key] ?? $form[$key]));
+    }
+    $form['origin_state'] = strtoupper($form['origin_state']);
+    $form['destination_state'] = strtoupper($form['destination_state']);
+    $selected = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['delivery_ids'] ?? [])))));
+    if (!$selected) $errors[] = 'Selecione pelo menos uma entrega.';
+    if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$form['scheduled_for'])||$form['scheduled_for']<date('Y-m-d'))$errors[]='Escolha hoje ou uma data futura para a rota.';
+    if ($form['origin_street'] === '' || !preg_match('/^\d+$/', $form['origin_number']) || $form['origin_city'] === '' || !preg_match('/^[A-Z]{2}$/', $form['origin_state'])) $errors[] = 'Preencha o endereço inicial completo e use somente números no campo número.';
+    if ($form['origin_postal_code'] !== '' && !preg_match('/^\d{8}$/', $form['origin_postal_code'])) $errors[] = 'O CEP inicial deve conter exatamente 8 números.';
+    if (!in_array($form['destination_mode'], ['last_stop', 'return_to_origin', 'custom'], true)) $errors[] = 'Escolha um destino final válido.';
+    if ($form['destination_mode'] === 'custom' && ($form['destination_street'] === '' || !preg_match('/^\d+$/', $form['destination_number']) || $form['destination_city'] === '' || !preg_match('/^[A-Z]{2}$/', $form['destination_state']))) $errors[] = 'Preencha o destino final personalizado e use somente números no campo número.';
+    if ($form['destination_mode'] === 'custom' && $form['destination_postal_code'] !== '' && !preg_match('/^\d{8}$/', $form['destination_postal_code'])) $errors[] = 'O CEP do destino deve conter exatamente 8 números.';
+
+    $validDeliveryIds = [];
+    if ($selected) {
+        $marks = implode(',', array_fill(0, count($selected), '?'));
+        $availability = $editJobId > 0 ? "(d.status='ready' OR d.id IN (SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=?))" : "d.status='ready'";
+        $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status<>'cancelled' AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
+        $check = routerDb()->prepare("SELECT d.id FROM deliveries d WHERE d.account_id = ? AND $availability $otherRoute AND d.id IN ($marks)");
+        $check->execute(array_merge([$accountId], $editJobId > 0 ? [$editJobId,$editJobId] : [], $selected));
+        $validDeliveryIds = array_map('intval', array_column($check->fetchAll(), 'id'));
+        if (count($validDeliveryIds) !== count($selected)) $errors[] = 'Uma ou mais entregas não estão disponíveis nesta conta.';
+    }
+    $courierId = $form['courier_id'] !== '' ? (int) $form['courier_id'] : null;
+    if ($courierId) {
+        $check = routerDb()->prepare("SELECT id FROM couriers WHERE id = ? AND account_id = ? AND status = 'active'");
+        $check->execute([$courierId, $accountId]);
+        if (!$check->fetchColumn()) $errors[] = 'O entregador selecionado não pertence a esta conta.';
+    }
+
+    if (!$errors) {
+        $originAddress = implode(', ', array_filter([$form['origin_street'] . ', ' . $form['origin_number'], $form['origin_city'] . ' - ' . $form['origin_state'], $form['origin_postal_code'] ? 'CEP ' . preg_replace('/\D+/', '', $form['origin_postal_code']) : '']));
+        $destinationAddress = null;
+        if ($form['destination_mode'] === 'custom') {
+            $destinationAddress = implode(', ', array_filter([$form['destination_street'] . ', ' . $form['destination_number'], $form['destination_city'] . ' - ' . $form['destination_state'], $form['destination_postal_code'] ? 'CEP ' . preg_replace('/\D+/', '', $form['destination_postal_code']) : '']));
+        }
+        $originFields=['postal_code'=>$form['origin_postal_code'],'street'=>$form['origin_street'],'number'=>$form['origin_number'],'city'=>$form['origin_city'],'state'=>$form['origin_state']];
+        $destinationFields=['postal_code'=>$form['destination_postal_code'],'street'=>$form['destination_street'],'number'=>$form['destination_number'],'city'=>$form['destination_city'],'state'=>$form['destination_state']];
+        $payload = ['delivery_ids' => $validDeliveryIds, 'courier_id' => $courierId, 'scheduled_for'=>$form['scheduled_for'], 'origin' => ['label' => $form['origin_label'], 'address' => $originAddress, 'fields'=>$originFields], 'destination' => ['mode' => $form['destination_mode'], 'label' => $form['destination_label'], 'address' => $destinationAddress, 'fields'=>$destinationFields]];
+        $pdo = routerDb();
+        $pdo->beginTransaction();
+        try {
+            $marks = implode(',', array_fill(0, count($validDeliveryIds), '?'));
+            $availability = $editJobId > 0 ? "(d.status='ready' OR d.id IN (SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=?))" : "d.status='ready'";
+            $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status<>'cancelled' AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
+            $lock = $pdo->prepare("SELECT d.id FROM deliveries d WHERE d.account_id = ? AND $availability $otherRoute AND d.id IN ($marks) FOR UPDATE");
+            $lock->execute(array_merge([$accountId], $editJobId > 0 ? [$editJobId,$editJobId] : [], $validDeliveryIds));
+            if (count($lock->fetchAll()) !== count($validDeliveryIds)) {
+                throw new RuntimeException('Uma das entregas acabou de ser vinculada a outra rota.');
+            }
+            if ($editJobId > 0) {
+                $planned=$pdo->prepare("SELECT id FROM routes WHERE route_job_id=? AND account_id=? AND status='planned' FOR UPDATE");$planned->execute([$editJobId,$accountId]);$plannedRouteId=(int)($planned->fetchColumn()?:0);
+                if($plannedRouteId){$pdo->prepare('DELETE FROM route_stops WHERE route_id=? AND account_id=?')->execute([$plannedRouteId,$accountId]);$pdo->prepare("DELETE FROM routes WHERE id=? AND account_id=? AND status='planned'")->execute([$plannedRouteId,$accountId]);}
+                $oldStmt=$pdo->prepare('SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=? FOR UPDATE');$oldStmt->execute([$editJobId]);$oldIds=array_map('intval',array_column($oldStmt->fetchAll(),'delivery_id'));
+                $pdo->prepare('DELETE FROM route_job_deliveries WHERE route_job_id=?')->execute([$editJobId]);
+                $removed=array_values(array_diff($oldIds,$validDeliveryIds));
+                if($removed){$removedMarks=implode(',',array_fill(0,count($removed),'?'));$release=$pdo->prepare("UPDATE deliveries d SET d.status='ready' WHERE d.account_id=? AND d.status='routed' AND d.id IN ($removedMarks) AND NOT EXISTS (SELECT 1 FROM route_job_deliveries x JOIN route_jobs j ON j.id=x.route_job_id LEFT JOIN routes r ON r.route_job_id=j.id WHERE x.delivery_id=d.id AND j.status<>'cancelled' AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled')))");$release->execute(array_merge([$accountId],$removed));}
+                $stmt=$pdo->prepare("UPDATE route_jobs SET status='draft',scheduled_for=?,origin_label=?,origin_address=?,origin_lat=NULL,origin_lng=NULL,destination_mode=?,destination_label=?,destination_address=?,destination_lat=NULL,destination_lng=NULL,total_distance_km=0,total_duration_min=0,request_json=?,response_json=NULL,error_message=NULL WHERE id=? AND account_id=?");
+                $stmt->execute([$form['scheduled_for'],$form['origin_label']?:'Origem',$originAddress,$form['destination_mode'],$form['destination_label']?:null,$destinationAddress,json_encode($payload,JSON_UNESCAPED_UNICODE),$editJobId,$accountId]);
+                $jobId=$editJobId;
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO route_jobs (account_id, external_reference, status, scheduled_for, origin_label, origin_address, destination_mode, destination_label, destination_address, request_json, created_by) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)");
+                $reference = 'ui-' . $accountId . '-' . date('YmdHis') . '-' . bin2hex(random_bytes(3));
+                $stmt->execute([$accountId, $reference, $form['scheduled_for'], $form['origin_label'] ?: 'Origem', $originAddress, $form['destination_mode'], $form['destination_label'] ?: null, $destinationAddress, json_encode($payload, JSON_UNESCAPED_UNICODE), (int) $user['id']]);
+                $jobId = (int) $pdo->lastInsertId();
+            }
+            $link = $pdo->prepare("INSERT INTO route_job_deliveries (route_job_id, delivery_id) VALUES (?, ?)");
+            foreach ($validDeliveryIds as $deliveryId) $link->execute([$jobId, $deliveryId]);
+            $reserve = $pdo->prepare("UPDATE deliveries SET status='routed' WHERE account_id=? AND id IN ($marks)");
+            $reserve->execute(array_merge([$accountId], $validDeliveryIds));
+            $pdo->commit();if(!empty($oldIds))routerClicaUnassignDeliveries($oldIds);
+            header('Location: ' . routerUrl('route_view.php?id=' . $jobId . '&' . ($editJobId > 0 ? 'updated=1' : 'created=1')));
+            exit;
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            error_log('[roteirizador route draft] ' . $e->getMessage());
+            $errors[] = 'Não foi possível salvar o lote. Tente novamente.';
+        }
+    }
+}
+
+routerPageStart($editJobId > 0 ? 'Editar rota' : 'Nova rota', $user);
+?>
+<section class="page-heading"><div><p class="eyebrow"><?= $editJobId > 0 ? 'EDITANDO LOTE #'.(int)$editJobId : 'PLANEJAMENTO' ?></p><h1><?= $editJobId > 0 ? 'Editar rota' : 'Montar nova rota' ?></h1><p><?= $editJobId > 0 ? 'Altere o planejamento antes de o entregador iniciar o percurso.' : 'Selecione as entregas, o ponto inicial e onde o percurso deverá terminar.' ?></p></div></section>
+<?php if(isset($_GET['created'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Entrega adicionada','Selecione todas as entregas que devem entrar nesta rota.'));</script><?php endif; ?>
+<?php if(isset($_GET['synced'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Pedidos sincronizados','<?= (int)$_GET['synced'] ?> pedido(s) elegível(is) encontrado(s) no ClicaDelivery. Os que já estão reservados permanecem na rota atual.'));</script><?php endif; ?>
+<?php if(isset($_GET['removed'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Entrega removida','A alteração foi salva e a entrega já foi liberada quando disponível.'));</script><?php endif; ?>
+<?php if(isset($_GET['remove_error'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('warning','Não foi possível remover','A rota deve manter uma entrega e não pode ter iniciado.'));</script><?php endif; ?>
+<?php if ($errors): ?><div class="alert"><ul><?php foreach ($errors as $error): ?><li><?= routerEscape($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+<?php if($conflicted): ?><section class="alert-card warning"><div class="alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div><h2>Vínculos duplicados encontrados</h2><p><?= count($conflicted) ?> entrega(s) deste lote também pertencem a outra rota ativa. Retire essas seleções antes de salvar.</p></div></section><?php endif; ?>
+<?php if (!$deliveries): ?><div class="notice">Você ainda não possui entregas prontas. <a href="<?= routerEscape(routerUrl('delivery_new.php')) ?>">Cadastre uma entrega primeiro.</a></div><?php endif; ?>
+<form class="route-form wizard" method="post" novalidate>
+<input type="hidden" name="csrf_token" value="<?= routerEscape(routerCsrfToken()) ?>">
+<?php if($editJobId > 0): ?><input type="hidden" name="job_id" value="<?= $editJobId ?>"><?php endif; ?>
+<section class="panel wizard-step active" data-step="1"><div class="section-title"><span>1</span><div><h2>Entregas</h2><p>Selecione quantas entregas quiser. Pedidos já vinculados a outra rota não aparecem aqui.</p></div></div><div class="panel-toolbar"><a class="button secondary" href="<?= routerEscape(routerUrl('delivery_new.php')) ?>"><i class="fa-solid fa-plus"></i> Cadastrar mais entregas</a></div>
+<div class="select-list"><?php foreach ($deliveries as $delivery): $isSelected=in_array((int)$delivery['id'],$selected,true); ?><div class="select-card-row"><label class="select-card"><input type="checkbox" name="delivery_ids[]" value="<?= (int)$delivery['id'] ?>" <?= $isSelected ? 'checked' : '' ?>><span><strong><?= routerEscape($delivery['recipient_name'] ?: 'Entrega #' . $delivery['id']) ?></strong><small><?= routerEscape($delivery['address_text']) ?></small></span></label><?php if($editJobId>0&&$isSelected): ?><?php if(count($selected)>1): ?><button class="button small quick-remove" type="submit" form="remove-delivery-<?= (int)$delivery['id'] ?>" title="Remover da rota" aria-label="Remover <?= routerEscape($delivery['recipient_name']?:'entrega') ?> da rota"><i class="fa-solid fa-xmark"></i><span>Remover da rota</span></button><?php else: ?><button class="button small quick-remove" type="button" disabled title="A rota precisa manter pelo menos uma entrega"><i class="fa-solid fa-lock"></i><span>Única entrega</span></button><?php endif; ?><?php endif; ?></div><?php endforeach; ?></div><div class="wizard-actions"><span class="selection-count">0 entregas selecionadas</span><button type="button" class="wizard-next">Próximo <i class="fa-solid fa-arrow-right"></i></button></div></section>
+<section class="panel wizard-step" data-step="2" hidden><div class="section-title"><span>2</span><div><h2>Agenda e entregador</h2><p>Rotas futuras ficam visíveis, mas só podem ser iniciadas na data programada.</p></div></div><div class="form-grid compact"><label>Data da rota<input type="date" name="scheduled_for" min="<?= date('Y-m-d') ?>" required value="<?= routerEscape($form['scheduled_for']) ?>"></label><label class="wide">Entregador<select name="courier_id"><option value="">Definir depois</option><?php foreach($couriers as $courier): ?><option value="<?= (int)$courier['id'] ?>" <?= (string)$courier['id'] === $form['courier_id'] ? 'selected' : '' ?>><?= routerEscape($courier['name']) ?></option><?php endforeach; ?></select></label></div><div class="wizard-actions"><button type="button" class="button ghost wizard-back"><i class="fa-solid fa-arrow-left"></i> Voltar</button><button type="button" class="wizard-next">Próximo <i class="fa-solid fa-arrow-right"></i></button></div></section>
+<section class="panel wizard-step" data-step="3" hidden><div class="section-title"><span>3</span><div><h2>Ponto inicial</h2><p>Use o endereço da empresa, da residência do autônomo ou qualquer outro ponto de saída.</p></div></div><div class="form-grid compact">
+<label>Nome do local <span>opcional</span><input name="origin_label" placeholder="Empresa, casa..." value="<?= routerEscape($form['origin_label']) ?>"></label><label>CEP <span>opcional</span><div class="input-action"><input name="origin_postal_code" inputmode="numeric" data-numeric maxlength="8" pattern="[0-9]{8}" value="<?= routerEscape($form['origin_postal_code']) ?>"><button class="icon-button cep-lookup" data-prefix="origin" type="button" title="Buscar CEP" aria-label="Buscar CEP do ponto inicial"><i class="fa-solid fa-magnifying-glass"></i></button></div></label><label class="wide">Logradouro<input required name="origin_street" value="<?= routerEscape($form['origin_street']) ?>"></label><label>Número<input required name="origin_number" inputmode="numeric" data-numeric pattern="[0-9]+" value="<?= routerEscape($form['origin_number']) ?>"></label><label>Cidade<input required name="origin_city" value="<?= routerEscape($form['origin_city']) ?>"></label><label>UF<input required maxlength="2" name="origin_state" value="<?= routerEscape($form['origin_state']) ?>"></label></div><div class="wizard-actions"><button type="button" class="button ghost wizard-back"><i class="fa-solid fa-arrow-left"></i> Voltar</button><button type="button" class="wizard-next">Próximo <i class="fa-solid fa-arrow-right"></i></button></div></section>
+<section class="panel wizard-step" data-step="4" hidden><div class="section-title"><span>4</span><div><h2>Destino final</h2><p>Esse ponto não será tratado como uma entrega.</p></div></div><div class="choice-grid">
+<label class="choice"><input type="radio" name="destination_mode" value="last_stop" <?= $form['destination_mode']==='last_stop'?'checked':'' ?>><span><strong>Última entrega</strong><small>Encerrar após entregar o último pedido.</small></span></label>
+<label class="choice"><input type="radio" name="destination_mode" value="return_to_origin" <?= $form['destination_mode']==='return_to_origin'?'checked':'' ?>><span><strong>Retornar à origem</strong><small>Voltar à empresa ou ponto inicial.</small></span></label>
+<label class="choice"><input type="radio" name="destination_mode" value="custom" <?= $form['destination_mode']==='custom'?'checked':'' ?>><span><strong>Outro destino</strong><small>Informar um local final diferente.</small></span></label></div>
+<div id="custom-destination" class="form-grid compact custom-destination"><label>Nome do local <span>opcional</span><input name="destination_label" value="<?= routerEscape($form['destination_label']) ?>"></label><label>CEP <span>opcional</span><div class="input-action"><input name="destination_postal_code" inputmode="numeric" data-numeric maxlength="8" pattern="[0-9]{8}" value="<?= routerEscape($form['destination_postal_code']) ?>"><button class="icon-button cep-lookup" data-prefix="destination" type="button" title="Buscar CEP" aria-label="Buscar CEP do destino final"><i class="fa-solid fa-magnifying-glass"></i></button></div></label><label class="wide">Logradouro<input name="destination_street" value="<?= routerEscape($form['destination_street']) ?>"></label><label>Número<input name="destination_number" inputmode="numeric" data-numeric pattern="[0-9]+" value="<?= routerEscape($form['destination_number']) ?>"></label><label>Cidade<input name="destination_city" value="<?= routerEscape($form['destination_city']) ?>"></label><label>UF<input maxlength="2" name="destination_state" value="<?= routerEscape($form['destination_state']) ?>"></label></div><div class="wizard-actions"><button type="button" class="button ghost wizard-back"><i class="fa-solid fa-arrow-left"></i> Voltar</button><button type="submit" <?= !$deliveries ? 'disabled' : '' ?>><i class="fa-solid fa-route"></i> <?= $editJobId > 0 ? 'Salvar alterações e recalcular' : 'Salvar e preparar cálculo' ?></button></div></section>
+</form>
+<?php if($editJobId>0): foreach($selected as $deliveryId): ?><form hidden id="remove-delivery-<?= $deliveryId ?>" method="post" action="<?= routerEscape(routerUrl('route_delivery_remove.php')) ?>"><input type="hidden" name="csrf_token" value="<?= routerEscape(routerCsrfToken()) ?>"><input type="hidden" name="job_id" value="<?= $editJobId ?>"><input type="hidden" name="delivery_id" value="<?= $deliveryId ?>"></form><?php endforeach; endif; ?>
+<script>
+const routeForm=document.querySelector('.route-form'),steps=[...document.querySelectorAll('.wizard-step')],radios=document.querySelectorAll('[name="destination_mode"]'),custom=document.getElementById('custom-destination');let currentStep=1;
+function toggleDestination(){custom.hidden=document.querySelector('[name="destination_mode"]:checked').value!=='custom'}
+function showStep(number){currentStep=Math.max(1,Math.min(4,number));steps.forEach(step=>{const active=Number(step.dataset.step)===currentStep;step.hidden=!active;step.classList.toggle('active',active)});window.scrollTo({top:0,behavior:'smooth'});updateCount()}
+function updateCount(){const count=document.querySelectorAll('[name="delivery_ids[]"]:checked').length;const label=document.querySelector('.selection-count');if(label)label.textContent=count+' '+(count===1?'entrega selecionada':'entregas selecionadas')}
+function validateStep(number){if(number===1&&!document.querySelector('[name="delivery_ids[]"]:checked')){Swal.fire({icon:'warning',title:'Selecione uma entrega',text:'Escolha pelo menos um pedido para continuar.'});return false}if(number===3){for(const name of ['origin_street','origin_number','origin_city','origin_state']){const input=routeForm.elements[name];if(!input.value.trim()){input.focus();Swal.fire({icon:'warning',title:'Ponto inicial incompleto',text:'Preencha logradouro, número, cidade e UF.'});return false}}if(!/^\d+$/.test(routeForm.elements.origin_number.value)){Swal.fire({icon:'warning',title:'Número inválido',text:'Use somente algarismos no número do endereço.'});return false}}return true}
+document.querySelectorAll('.wizard-next').forEach(button=>button.addEventListener('click',()=>{if(validateStep(currentStep))showStep(currentStep+1)}));document.querySelectorAll('.wizard-back').forEach(button=>button.addEventListener('click',()=>showStep(currentStep-1)));document.querySelectorAll('[name="delivery_ids[]"]').forEach(input=>input.addEventListener('change',updateCount));radios.forEach(r=>r.addEventListener('change',toggleDestination));toggleDestination();updateCount();
+document.querySelectorAll('.cep-lookup').forEach(button=>button.addEventListener('click',async()=>{const prefix=button.dataset.prefix,input=routeForm.elements[prefix+'_postal_code'],cep=input.value.replace(/\D/g,'');if(cep.length!==8){return Swal.fire({icon:'warning',title:'CEP incompleto',text:'Informe os 8 números do CEP.'})}button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';try{const response=await fetch('<?= routerEscape(routerUrl('api/v1/cep.php')) ?>?cep='+cep),json=await response.json();if(!json.ok)throw new Error(json.error?.message||'CEP não encontrado.');const d=json.data;routeForm.elements[prefix+'_street'].value=d.street||'';routeForm.elements[prefix+'_city'].value=d.city||'';routeForm.elements[prefix+'_state'].value=d.state||'';routerToast('success','Endereço localizado','Agora informe o número.')}catch(error){Swal.fire({icon:'error',title:'Não foi possível consultar',text:error.message})}finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>'}}));
+routeForm.addEventListener('submit',event=>{if(!validateStep(1)||!validateStep(3)){event.preventDefault()}});
+</script>
+<?php routerPageEnd(); ?>

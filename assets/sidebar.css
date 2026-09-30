@@ -1,0 +1,71 @@
+/* Navegação lateral no desktop; a navegação mobile existente continua abaixo de 850px. */
+@media(min-width:851px){
+  :root{--sidebar-width:270px;--sidebar-orange:#ffedd5;--sidebar-orange-strong:#ea580c;--sidebar-orange-ink:#7c2d12}
+  body:has(.app-sidebar){min-height:100vh;padding-left:var(--sidebar-width)}
+  .app-sidebar{position:fixed;inset:0 auto 0 0;z-index:1000;width:var(--sidebar-width);display:flex;flex-direction:column;padding:26px 14px 12px;background:var(--sidebar-orange);border-right:1px solid #fed7aa;color:var(--sidebar-orange-ink)}
+  .sidebar-brand{display:flex;align-items:center;gap:11px;padding:0 10px 22px;color:inherit;text-decoration:none}.sidebar-logo{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--sidebar-orange-strong);color:#fff;font-size:21px;font-weight:900}.sidebar-brand strong,.sidebar-user strong{display:block;font-size:17px;line-height:1.1}.sidebar-brand small,.sidebar-user small{display:block;margin-top:4px;color:#9a3412;font-size:11px}
+  .sidebar-user{display:flex;align-items:center;gap:9px;margin:0 7px 18px;padding:12px 9px;border:1px solid #fed7aa;border-radius:14px;background:rgba(255,255,255,.43)}.sidebar-user>span:nth-child(2){min-width:0;flex:1}.sidebar-user strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.sidebar-avatar{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:#fdba74;color:#7c2d12;font-size:13px;font-weight:900}.sidebar-user a{color:#9a3412;padding:6px;text-decoration:none}
+  .sidebar-nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;padding:0 3px}.sidebar-group-title{margin:22px 9px 5px;color:#c2410c;font-size:10px;font-weight:900;letter-spacing:.11em}.sidebar-group-title:first-child{margin-top:7px}.sidebar-link{display:flex;align-items:center;gap:13px;min-height:44px;padding:10px 12px;border-radius:12px;color:#7c2d12;text-decoration:none;font-size:14px;font-weight:760}.sidebar-link i{width:18px;text-align:center;color:#c2410c;font-size:15px}.sidebar-link:hover{background:#fed7aa}.sidebar-link.is-active{background:#fb923c;color:#fff;box-shadow:0 6px 15px rgba(194,65,12,.18)}.sidebar-link.is-active i{color:#fff}
+  .sidebar-bottom{margin-top:auto;padding:14px 3px 0;border-top:1px solid #fed7aa}.sidebar-bottom .back-clica{margin-bottom:8px}.sidebar-settings{display:flex;align-items:center;gap:13px;min-height:44px;margin:0 2px 12px;padding:10px;color:#7c2d12;text-decoration:none;font-size:14px;font-weight:760}.sidebar-settings i{width:18px;text-align:center;color:#c2410c;font-size:15px}.sidebar-settings:hover,.sidebar-settings.is-active{border-radius:12px;background:#fed7aa}.sidebar-logout{display:flex;align-items:center;justify-content:center;gap:10px;min-height:47px;border:1px solid #fdba74;border-radius:14px;color:#9a3412;text-decoration:none;font-size:14px;font-weight:850}.sidebar-logout:hover{background:#fed7aa}.sidebar-version{display:block;margin-top:10px;text-align:center;color:#9a3412;font-size:10px}
+  .topbar{display:none}.shell{width:min(1160px,calc(100% - 56px));margin:0 auto;padding:42px 0 54px}.router-version-footer{display:none}
+}
+@media(max-width:850px){
+  .app-sidebar{display:none}
+  .mobile-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1000;gap:5px;overflow-x:auto;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:rgba(255,255,255,.98);border-top:1px solid #e2e8f0;box-shadow:0 -8px 24px rgba(15,23,42,.10);scrollbar-width:none}.mobile-nav::-webkit-scrollbar{display:none}.mobile-nav .sidebar-group-title{display:none}.mobile-nav .sidebar-link{display:flex;align-items:center;justify-content:center;gap:7px;min-width:102px;min-height:46px;padding:8px 10px;border-radius:10px;color:#475569;text-decoration:none;font-size:12px;font-weight:800;white-space:nowrap}.mobile-nav .sidebar-link i{color:#ea580c}.mobile-nav .sidebar-link.is-active{background:#fff7ed;color:#c2410c}.mobile-nav .sidebar-link.is-active i{color:#c2410c}
+}
+@media(min-width:851px){.mobile-nav{display:none}}
+
+/* Ritmo visual consistente entre cartões, formulários e controles. */
+.shell > .panel,
+.shell > .alert-card{margin-top:20px}
+.shell > .panel + .panel,
+.shell > .alert-card + .panel{margin-top:20px}
+.form-grid{row-gap:18px!important}
+.panel form + .panel,
+.admin-plan-grid{gap:14px}
+.admin-plan-grid article{border:1px solid #e2e8f0;border-radius:12px;padding:14px!important}
+.admin-plan-grid article>div{min-height:44px}
+.admin-plan-grid article strong{display:block;margin-bottom:5px}
+.admin-plan-grid article small{display:block;line-height:1.45}
+.client-plan-form{display:grid;gap:10px;min-width:230px}
+.client-plan-form select,
+.client-plan-form .button{margin:0}
+@media(min-width:851px){.client-plan-form{grid-template-columns:minmax(130px,1fr) 110px auto;align-items:center}.client-plan-form .button{width:auto;min-width:76px}}
+@media(max-width:600px){.shell > .panel,.shell > .alert-card{margin-top:16px}.client-plan-form{padding:4px 0}.client-plan-form .button{width:100%}}
+
+/* Seta de listas com área de respiro consistente em todos os formulários. */
+select{
+  appearance:none;
+  -webkit-appearance:none;
+  padding-right:46px!important;
+  background-color:#fff!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23172033' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;
+  background-position:right 16px center!important;
+  background-size:14px 14px!important;
+}
+
+/* Controles de escolha não devem herdar o tamanho dos campos de texto. */
+input[type="checkbox"],
+input[type="radio"]{
+  appearance:auto;
+  -webkit-appearance:auto;
+  width:18px!important;
+  height:18px!important;
+  min-height:18px!important;
+  margin:0!important;
+  padding:0!important;
+  flex:0 0 18px;
+  accent-color:#f97316;
+  cursor:pointer;
+}
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]){
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.invite-share{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.invite-share .button{width:auto}
+.alert-card.warning small{display:block;color:#92400e;line-height:1.45}

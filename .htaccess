@@ -1,0 +1,32 @@
+Options -Indexes
+
+# Preserva o Bearer token em handlers Apache CGI/FastCGI.
+SetEnvIfNoCase Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
+
+<FilesMatch "^(\.env|.*\.sql)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(config|includes|database|tools)/ - [F,L]
+    RewriteRule ^storage/ - [F,L]
+    RewriteRule ^api/v1/route-plans/preview/?$ api/v1/route_preview.php [L,QSA]
+    RewriteRule ^api/v1/route-plans/confirm/?$ api/v1/route_confirm.php [L,QSA]
+    RewriteRule ^api/v1/routes/active/?$ api/v1/active_routes.php [L,QSA]
+    RewriteRule ^api/v1/map-state/?$ api/v1/map_state.php [L,QSA]
+    RewriteRule ^api/v1/couriers/?$ api/v1/couriers.php [L,QSA]
+    RewriteRule ^api/v1/admin/provision/?$ api/v1/provision.php [L,QSA]
+    RewriteRule ^api/v1/admin/sso/?$ api/v1/sso.php [L,QSA]
+    RewriteRule ^api/v1/deliveries/([^/]+)/?$ api/v1/delivery_cancel.php?external_delivery_id=$1 [L,QSA]
+    RewriteRule ^api/v1/routes/([^/]+)/start/?$ api/v1/route_start.php?external_route_id=$1 [L,QSA]
+    RewriteRule ^api/v1/couriers/([^/]+)/location/?$ api/v1/location.php?courier_external_id=$1 [L,QSA]
+    RewriteRule ^api/v1/stops/([^/]+)/(started|arrived|delivered|not_delivered)/?$ api/v1/stop_event.php?external_stop_id=$1&event=$2 [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(self), camera=(self)"
+</IfModule>

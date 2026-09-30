@@ -1,0 +1,2 @@
+<?php
+declare(strict_types=1);require_once __DIR__.'/includes/auth.php';require_once __DIR__.'/includes/billing_mp.php';$user=routerRequireAuth();$paymentId=preg_replace('/\D+/','',(string)($_GET['payment_id']??$_GET['collection_id']??''));$approved=$paymentId!==''?routerBillingActivatePayment($paymentId):false;header('Location: '.routerUrl('billing_portal.php?payment='.($approved?'approved':(string)($_GET['result']??'pending'))));exit;

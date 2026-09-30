@@ -1,0 +1,18 @@
+<?php
+declare(strict_types=1);
+
+const ROUTER_VERSION = '1.11.3';
+const ROUTER_BUILD = '20260930.9';
+
+function appVersionLabel(string $product = 'router'): string
+{
+    return 'Versão ' . ROUTER_VERSION . ' · Build ' . ROUTER_BUILD;
+}
+
+function appVersionTitle(string $product = 'router'): string
+{
+    $commit = trim((string) getenv('APP_COMMIT_SHA'));
+    return $commit === ''
+        ? appVersionLabel($product)
+        : appVersionLabel($product) . ' · Commit ' . substr($commit, 0, 8);
+}

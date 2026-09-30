@@ -1,0 +1,9 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__.'/api.php';
+routerApiMethod('POST');
+$client=routerApiProvisioningClient();$input=routerApiInput();
+$provider=strtolower(trim((string)($input['provider']??'')));$externalAccountId=trim((string)($input['external_account_id']??''));$subjectType=(string)($input['subject_type']??'manager');$externalSubjectId=trim((string)($input['external_subject_id']??''));$redirect=trim((string)($input['redirect_path']??($subjectType==='courier'?'routes.php':'dashboard.php')));$ttl=max(60,min(600,(int)($input['ttl_seconds']??300)));
+if(!preg_match('/^[a-z0-9][a-z0-9_-]{1,38}$/',$provider)||$externalAccountId===''||!in_array($subjectType,['manager','courier'],true)||$externalSubjectId===''||str_contains($redirect,'..')||!preg_match('/^[a-zA-Z0-9_.?=&,-]+$/',$redirect))routerApiError('validation_error','Informe os identificadores de provisionamento e um redirect_path seguro.',422);
+$idem=routerApiIdempotencyBegin($client,$input);try{$stmt=routerDb()->prepare('SELECT s.user_id FROM integration_subjects s JOIN account_integrations ai ON ai.account_id=s.account_id WHERE ai.provider=? AND ai.external_account_id=? AND s.provider=? AND s.subject_type=? AND s.external_subject_id=? LIMIT 1');$stmt->execute([$provider,$externalAccountId,$provider,$subjectType,$externalSubjectId]);$userId=(int)$stmt->fetchColumn();if(!$userId)routerApiError('subject_not_found','A identidade externa não foi provisionada.',404);$raw=bin2hex(random_bytes(32));routerDb()->prepare('INSERT INTO sso_tokens(user_id,token_hash,redirect_path,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL ? SECOND))')->execute([$userId,hash('sha256',$raw),$redirect,$ttl]);routerApiIdempotencyRespond($idem,['ok'=>true,'data'=>['sso_url'=>routerUrl('sso.php?token='.$raw),'expires_in'=>$ttl]],201);}catch(Throwable $e){routerApiError('sso_issue_failed','Não foi possível emitir o acesso SSO.',500);}

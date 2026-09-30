@@ -1,0 +1,70 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/version.php';
+
+date_default_timezone_set('America/Sao_Paulo');
+
+function routerLoadEnvironment(): void
+{
+    static $loaded = false;
+    if ($loaded) {
+        return;
+    }
+    $loaded = true;
+
+    $projectRoot = dirname(__DIR__);
+    $envPath = $projectRoot . DIRECTORY_SEPARATOR . '.env';
+    if (!is_file($envPath)) {
+        // Compatibilidade temporária enquanto o módulo ainda roda dentro do
+        // repositório do ClicaDelivery. A cópia independente usa seu próprio .env.
+        $legacyEnvPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.env';
+        if (!is_file($legacyEnvPath)) {
+            return;
+        }
+        $envPath = $legacyEnvPath;
+    }
+
+    foreach (file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = array_map('trim', explode('=', $line, 2));
+        if ($key !== '' && (getenv($key) === false || getenv($key) === '')) {
+            $value = trim($value, "\"'");
+            putenv($key . '=' . $value);
+            $_ENV[$key] = $value;
+        }
+    }
+}
+
+function routerEnv(string $key, ?string $default = null): ?string
+{
+    $value = getenv($key);
+    return $value === false || $value === '' ? $default : $value;
+}
+
+routerLoadEnvironment();
+
+const ROUTER_APP_NAME = 'Track7';
+define('ROUTER_DB_HOST', routerEnv('ROTEIRIZADOR_DB_HOST', routerEnv('DB_HOST', 'localhost')));
+define('ROUTER_DB_NAME', routerEnv('ROTEIRIZADOR_DB_NAME', 'roteirizador_dev'));
+define('ROUTER_DB_USER', routerEnv('ROTEIRIZADOR_DB_USER', routerEnv('DB_USER', '')));
+define('ROUTER_DB_PASS', routerEnv('ROTEIRIZADOR_DB_PASS', routerEnv('DB_PASS', '')));
+
+function routerBasePath(): string
+{
+    $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $marker = '/roteirizador/';
+    $position = strpos($script, $marker);
+    if ($position !== false) {
+        return substr($script, 0, $position) . '/roteirizador';
+    }
+    return '/roteirizador';
+}
+
+function routerUrl(string $path = ''): string
+{
+    return rtrim(routerBasePath(), '/') . '/' . ltrim($path, '/');
+}

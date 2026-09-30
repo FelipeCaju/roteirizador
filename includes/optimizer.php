@@ -1,0 +1,150 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/database.php';
+
+function routerHttpJson(string $url, array $headers = [], int $timeout = 10): ?array
+{
+    $userAgent = routerEnv('ROTEIRIZADOR_HTTP_USER_AGENT', 'ClicaDelivery-Roteirizador/1.0');
+    if (function_exists('curl_init')) {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => min(5, $timeout),
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json', 'User-Agent: '.$userAgent], $headers),
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $raw = curl_exec($curl);
+        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        curl_close($curl);
+        if (is_string($raw) && $status >= 200 && $status < 300) {
+            $decoded = json_decode($raw, true);
+            return is_array($decoded) ? $decoded : null;
+        }
+        return null;
+    }
+    $context = stream_context_create(['http' => [
+        'method' => 'GET', 'timeout' => $timeout, 'ignore_errors' => true,
+        'header' => implode("\r\n", array_merge(['Accept: application/json','User-Agent: '.$userAgent], $headers)) . "\r\n",
+    ]]);
+    $raw = @file_get_contents($url, false, $context);
+    if ($raw === false) return null;
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
+}
+
+function routerOsrmJson(string $path, int $timeout = 15): ?array
+{
+    $configured = array_values(array_filter(array_map('trim', explode(',', (string)routerEnv('ROTEIRIZADOR_OSRM_URLS', 'https://router.project-osrm.org,https://routing.openstreetmap.de/routed-car')))));
+    foreach ($configured as $server) {
+        if(!preg_match('#^https://#i',$server))continue;
+        $data = routerHttpJson(rtrim($server,'/') . $path, [], $timeout);
+        if (($data['code'] ?? '') === 'Ok') {
+            $data['_provider'] = parse_url($server, PHP_URL_HOST);
+            return $data;
+        }
+    }
+    return null;
+}
+
+function routerGeocode(int $accountId, string $address): ?array
+{
+    static $lastExternalCallAt = 0.0;
+    $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', trim($address)) ?? trim($address));
+    if ($normalized === '') return null;
+    $hash = hash('sha256', $normalized);
+    $pdo = routerDb();
+    $stmt = $pdo->prepare("SELECT lat,lng,status FROM geocode_cache WHERE account_id=? AND address_hash=? LIMIT 1");
+    $stmt->execute([$accountId, $hash]);
+    $cached = $stmt->fetch();
+    if ($cached) return $cached['status'] === 'found' ? ['lat'=>(float)$cached['lat'],'lng'=>(float)$cached['lng']] : null;
+
+    $elapsed = microtime(true) - $lastExternalCallAt;
+    if ($lastExternalCallAt > 0 && $elapsed < 1.1) {
+        usleep((int) ((1.1 - $elapsed) * 1000000));
+    }
+    $provider = 'photon';
+    $data = null;
+    $query = $address . ', Brasil';
+    $photonBase=rtrim((string)routerEnv('ROTEIRIZADOR_PHOTON_URL','https://photon.komoot.io'),'/');
+    $photon = preg_match('#^https://#i',$photonBase)?routerHttpJson($photonBase.'/api/?limit=1&q=' . rawurlencode($query), [], 10):null;
+    $coordinates = $photon['features'][0]['geometry']['coordinates'] ?? null;
+    if (is_array($coordinates) && count($coordinates) >= 2) {
+        $data = [['lat' => $coordinates[1], 'lon' => $coordinates[0]]];
+    }
+    if ($data === null && preg_match('/\b(\d{5})-?(\d{3})\b/', $address, $match)) {
+        $provider = 'brasilapi';
+        $cep = $match[1] . $match[2];
+        $brasilApi=rtrim((string)routerEnv('ROTEIRIZADOR_BRASILAPI_URL','https://brasilapi.com.br'),'/');
+        $cepData = preg_match('#^https://#i',$brasilApi)?routerHttpJson($brasilApi.'/api/cep/v2/' . $cep, [], 10):null;
+        $latitude = $cepData['location']['coordinates']['latitude'] ?? null;
+        $longitude = $cepData['location']['coordinates']['longitude'] ?? null;
+        if (is_numeric($latitude) && is_numeric($longitude)) {
+            $data = [['lat' => $latitude, 'lon' => $longitude]];
+        }
+    }
+    if ($data === null && $photon !== null) {
+        $data = [];
+    }
+    $lastExternalCallAt = microtime(true);
+    // Falha de transporte não significa endereço inexistente e não deve poluir o cache.
+    if ($data === null) {
+        return null;
+    }
+    $coords = !empty($data[0]['lat']) && !empty($data[0]['lon']) ? ['lat'=>(float)$data[0]['lat'],'lng'=>(float)$data[0]['lon']] : null;
+    $save = $pdo->prepare("INSERT INTO geocode_cache(account_id,address_hash,address_text,lat,lng,provider,status) VALUES(?,?,?,?,?,?,?)");
+    $save->execute([$accountId,$hash,$address,$coords['lat']??null,$coords['lng']??null,$provider,$coords?'found':'not_found']);
+    return $coords;
+}
+
+function routerHaversine(float $lat1,float $lng1,float $lat2,float $lng2): float
+{
+    $r=6371.0088;$dLat=deg2rad($lat2-$lat1);$dLng=deg2rad($lng2-$lng1);
+    $a=sin($dLat/2)**2+cos(deg2rad($lat1))*cos(deg2rad($lat2))*sin($dLng/2)**2;
+    return $r*2*atan2(sqrt($a),sqrt(1-$a));
+}
+
+function routerDistanceMatrix(array $points): array
+{
+    $coords=implode(';',array_map(fn($p)=>$p['lng'].','.$p['lat'],$points));
+    $osrm=routerOsrmJson("/table/v1/driving/$coords?annotations=distance,duration",12);
+    if(($osrm['code']??'')==='Ok'){
+        return ['engine'=>'osrm','distances'=>array_map(fn($r)=>array_map(fn($v)=>$v===null?INF:$v/1000,$r),$osrm['distances']),'durations'=>array_map(fn($r)=>array_map(fn($v)=>$v===null?INF:$v/60,$r),$osrm['durations'])];
+    }
+    $n=count($points);$dist=$dur=array_fill(0,$n,array_fill(0,$n,0.0));
+    for($i=0;$i<$n;$i++)for($j=0;$j<$n;$j++)if($i!==$j){$km=routerHaversine($points[$i]['lat'],$points[$i]['lng'],$points[$j]['lat'],$points[$j]['lng'])*1.35;$dist[$i][$j]=$km;$dur[$i][$j]=$km/22*60;}
+    return ['engine'=>'haversine_fallback','distances'=>$dist,'durations'=>$dur];
+}
+
+function routerOptimizeSequence(array $stops,array $origin,?array $destination): array
+{
+    $points=array_merge([$origin],array_map(fn($s)=>['lat'=>$s['lat'],'lng'=>$s['lng']],$stops));
+    $destinationIndex=null;
+    if($destination){$destinationIndex=count($points);$points[]=$destination;}
+    $matrix=routerDistanceMatrix($points);$dist=$matrix['distances'];$dur=$matrix['durations'];$n=count($stops);
+    $remaining=range(1,$n);$route=[0];$current=0;
+    while($remaining){$best=null;$bestCost=INF;foreach($remaining as $candidate){$cost=$dist[$current][$candidate]+($destinationIndex!==null?$dist[$candidate][$destinationIndex]*.08:0);if($cost<$bestCost){$bestCost=$cost;$best=$candidate;}}$route[]=$best;$current=$best;$remaining=array_values(array_diff($remaining,[$best]));}
+    if($destinationIndex!==null)$route[]=$destinationIndex;
+    $totalKm=$totalMin=0.0;$ordered=[];$legs=[];
+    for($i=1;$i<count($route);$i++){$from=$route[$i-1];$to=$route[$i];$km=(float)$dist[$from][$to];$min=(float)$dur[$from][$to];$totalKm+=$km;$totalMin+=$min;$legs[]=['km'=>round($km,2),'min'=>round($min,1)];if($to>=1&&$to<=$n){$stop=$stops[$to-1];$stop['distance_from_prev_km']=round($km,2);$stop['duration_from_prev_min']=round($min,1);$ordered[]=$stop;}}
+    return ['engine'=>$matrix['engine'],'stops'=>$ordered,'distance_km'=>round($totalKm,2),'duration_min'=>round($totalMin,1),'legs'=>$legs];
+}
+
+function routerRouteGeometry(array $points): ?array
+{
+    if(count($points)<2)return null;$coords=implode(';',array_map(fn($p)=>$p['lng'].','.$p['lat'],$points));
+    $data=routerOsrmJson("/route/v1/driving/$coords?overview=full&geometries=geojson",18);
+    if(($data['code']??'')!=='Ok'||empty($data['routes'][0]))return null;
+    return ['coordinates'=>$data['routes'][0]['geometry']['coordinates']??[],'distance_km'=>round($data['routes'][0]['distance']/1000,2),'duration_min'=>round($data['routes'][0]['duration']/60,1),'provider'=>$data['_provider']??'osrm'];
+}
+
+function routerGoogleMapsUrl(array $origin,array $stops,?array $destination): string
+{
+    $last=$destination?:['lat'=>$stops[count($stops)-1]['lat'],'lng'=>$stops[count($stops)-1]['lng']];
+    $waypointStops=$destination?$stops:array_slice($stops,0,-1);
+    $params=['api'=>'1','origin'=>$origin['lat'].','.$origin['lng'],'destination'=>$last['lat'].','.$last['lng'],'travelmode'=>'driving'];
+    if($waypointStops)$params['waypoints']=implode('|',array_map(fn($s)=>$s['lat'].','.$s['lng'],$waypointStops));
+    return 'https://www.google.com/maps/dir/?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
+}

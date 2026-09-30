@@ -1,0 +1,14 @@
+/.env
+/.env.*
+!/.env.example
+/storage/evidence/*
+!/storage/evidence/.gitkeep
+/logs/*
+*.log
+*.tmp
+*.zip
+vendor/
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini

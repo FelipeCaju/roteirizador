@@ -1,0 +1,2 @@
+<?php
+declare(strict_types=1);require_once __DIR__.'/includes/billing_mp.php';header('Content-Type: application/json; charset=utf-8');$payload=json_decode((string)file_get_contents('php://input'),true)?:[];$id=preg_replace('/\D+/','',(string)($_GET['data_id']??$_GET['id']??$payload['data']['id']??''));if($id===''){http_response_code(202);echo json_encode(['ok'=>true,'ignored'=>true]);exit;}$ok=routerBillingActivatePayment($id);http_response_code($ok?200:202);echo json_encode(['ok'=>true,'processed'=>$ok]);

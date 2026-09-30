@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: Roteirizador API
+  version: 1.2.0
+  description: API multiempresa para cadastro de entregas, planejamento, execução e rastreamento de rotas.
+servers:
+  - url: /roteirizador/api/v1
+    description: Ambiente local (substitua pela URL recebida na contratação)
+security:
+  - bearerAuth: []
+tags:
+  - {name: Service, description: Disponibilidade}
+  - {name: Deliveries, description: Entregas}
+  - {name: Routes, description: Planejamento e rotas}
+  - {name: Execution, description: Execução e localização}
+  - {name: Administration, description: Provisionamento de consumidores e SSO}
+paths:
+  /admin/provision:
+    post:
+      tags: [Administration]
+      summary: Cria ou atualiza uma conta externa, gestor e entregadores
+      description: Requer uma API Key marcada como can_provision. A operação é isolada por provider e external_account_id.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ProvisionInput'}}}
+      responses:
+        '201': {description: Conta provisionada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '403': {description: Credencial sem permissão de provisionamento}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /admin/sso:
+    post:
+      tags: [Administration]
+      summary: Emite um acesso SSO descartável para gestor ou entregador
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SsoInput'}}}
+      responses:
+        '201': {description: URL SSO emitida, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /health.php:
+    get:
+      tags: [Service]
+      security: []
+      summary: Verifica a disponibilidade do serviço e banco
+      responses:
+        '200': {description: Serviço disponível, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /deliveries.php:
+    post:
+      tags: [Deliveries]
+      summary: Cria ou atualiza uma entrega ou lote de até 100
+      description: external_id é único na conta. Uma entrega reservada, iniciada ou finalizada não pode ser sobrescrita.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/DeliveryInput'}
+                - type: object
+                  required: [deliveries]
+                  properties:
+                    deliveries: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/DeliveryInput'}}
+      responses:
+        '201': {description: Entregas gravadas, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /deliveries/{external_delivery_id}:
+    delete:
+      tags: [Deliveries]
+      summary: Cancela uma entrega que ainda não começou
+      parameters:
+        - {name: external_delivery_id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200': {description: Entrega cancelada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /couriers:
+    post:
+      tags: [Execution]
+      summary: Cria ou atualiza um entregador pelo identificador externo
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CourierInput'}}}
+      responses:
+        '201': {description: Entregador gravado, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /route-plans/preview:
+    post:
+      tags: [Routes]
+      summary: Calcula a melhor sequência e reserva as entregas
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RoutePreviewInput'}}}
+      responses:
+        '201': {description: Prévia calculada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /route-plans/confirm:
+    post:
+      tags: [Routes]
+      summary: Confirma uma prévia e cria a rota operacional
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [route_job_id], properties: {route_job_id: {type: integer, minimum: 1}}}}}}
+      responses:
+        '201': {description: Rota confirmada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /route.php:
+    get:
+      tags: [Routes]
+      summary: Consulta uma rota com paradas e última localização
+      parameters:
+        - {name: id, in: query, schema: {type: integer}}
+        - {name: external_route_id, in: query, schema: {type: string}}
+      responses:
+        '200': {description: Rota encontrada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /routes/active:
+    get:
+      tags: [Routes]
+      summary: Lista rotas planejadas e em andamento
+      responses:
+        '200': {description: Lista de rotas, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+  /map-state:
+    get:
+      tags: [Routes]
+      summary: Retorna mapa consolidado, paradas, progresso e posições
+      responses:
+        '200': {description: Estado atual, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+  /routes/{external_route_id}/start:
+    post:
+      tags: [Execution]
+      summary: Inicia uma rota planejada na data programada
+      parameters:
+        - {name: external_route_id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {}}}}}
+      responses:
+        '200': {description: Rota iniciada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /couriers/{courier_external_id}/location:
+    post:
+      tags: [Execution]
+      summary: Atualiza a última posição do entregador
+      parameters:
+        - {name: courier_external_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/LocationInput'}}}
+      responses:
+        '202': {description: Posição aceita, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /stops/{external_stop_id}/{event}:
+    post:
+      tags: [Execution]
+      summary: Registra evolução de uma parada
+      description: As transições devem seguir a ordem. not_delivered exige observation.
+      parameters:
+        - {name: external_stop_id, in: path, required: true, schema: {type: string}}
+        - {name: event, in: path, required: true, schema: {type: string, enum: [started, arrived, delivered, not_delivered]}}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {observation: {type: string, maxLength: 2000}}}}}}
+      responses:
+        '200': {description: Evento registrado, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: API Key rtr_*}
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Fortemente recomendado. Identificador único de 8 a 120 caracteres; guarde e reutilize somente ao repetir exatamente a mesma operação.
+      schema: {type: string, minLength: 8, maxLength: 120, pattern: '^[A-Za-z0-9._:-]+$'}
+  schemas:
+    ProvisionInput:
+      type: object
+      required: [provider, external_account_id, account_name, manager]
+      properties:
+        provider: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,38}$'}
+        external_account_id: {type: string, maxLength: 100}
+        account_name: {type: string, maxLength: 160}
+        manager: {$ref: '#/components/schemas/ExternalSubject'}
+        couriers: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/ExternalSubject'}}
+    ExternalSubject:
+      type: object
+      required: [external_id, name]
+      properties:
+        external_id: {type: string, maxLength: 100}
+        name: {type: string, maxLength: 160}
+        email: {type: string, format: email}
+        phone: {type: string}
+        vehicle_type: {type: string, enum: [motorcycle, car, bike, other]}
+        status: {type: string, enum: [active, inactive]}
+    SsoInput:
+      type: object
+      required: [provider, external_account_id, subject_type, external_subject_id]
+      properties:
+        provider: {type: string}
+        external_account_id: {type: string}
+        subject_type: {type: string, enum: [manager, courier]}
+        external_subject_id: {type: string}
+        redirect_path: {type: string, default: dashboard.php}
+        ttl_seconds: {type: integer, minimum: 60, maximum: 600, default: 300}
+    DeliveryInput:
+      type: object
+      required: [external_id, postal_code, street, number, city, state]
+      properties:
+        external_id: {type: string, maxLength: 100, examples: [pedido-100]}
+        recipient_name: {type: [string, 'null'], maxLength: 160}
+        recipient_phone: {type: [string, 'null'], description: Telefone com DDD; prefira apenas algarismos}
+        postal_code: {type: string, pattern: '^\d{8}$', examples: ['13500000']}
+        street: {type: string, maxLength: 190}
+        number: {type: string, pattern: '^\d+$', examples: ['100']}
+        complement: {type: [string, 'null'], maxLength: 120}
+        district: {type: [string, 'null'], maxLength: 120}
+        city: {type: string, maxLength: 120}
+        state: {type: string, pattern: '^[A-Z]{2}$', examples: [SP]}
+        reference_note: {type: [string, 'null'], maxLength: 255}
+    RoutePreviewInput:
+      type: object
+      required: [delivery_ids, origin, destination, scheduled_for]
+      properties:
+        external_reference: {type: string, maxLength: 100}
+        delivery_ids: {type: array, minItems: 1, uniqueItems: true, items: {type: integer, minimum: 1}}
+        courier_external_id: {type: [string, 'null']}
+        origin: {$ref: '#/components/schemas/Point'}
+        destination:
+          type: object
+          required: [mode]
+          properties:
+            mode: {type: string, enum: [last_stop, return_to_origin, custom]}
+            label: {type: [string, 'null']}
+            address: {type: [string, 'null'], description: Obrigatório quando mode=custom}
+        scheduled_for: {type: string, format: date, description: Hoje ou data futura}
+    Point:
+      type: object
+      required: [address]
+      properties: {label: {type: string}, address: {type: string}}
+    LocationInput:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: {type: number, minimum: -90, maximum: 90}
+        lng: {type: number, minimum: -180, maximum: 180}
+        accuracy_m: {type: [number, 'null'], minimum: 0}
+        heading: {type: [number, 'null'], minimum: 0, maximum: 360}
+        speed_kmh: {type: [number, 'null'], minimum: 0}
+        captured_at: {type: [string, 'null'], format: date-time}
+    CourierInput:
+      type: object
+      required: [external_id, name]
+      properties:
+        external_id: {type: string, maxLength: 100, examples: [motorista-10]}
+        name: {type: string, maxLength: 160}
+        phone: {type: [string, 'null'], pattern: '^\d{10,13}$'}
+        vehicle_type: {type: string, enum: [motorcycle, car, bike, other], default: motorcycle}
+        status: {type: string, enum: [active, inactive], default: active}
+    Success:
+      type: object
+      required: [ok, data]
+      properties: {ok: {const: true}, data: {type: object, additionalProperties: true}}
+    Error:
+      type: object
+      required: [ok, error]
+      properties:
+        ok: {const: false}
+        error:
+          type: object
+          required: [code, message]
+          properties: {code: {type: string}, message: {type: string}, details: {type: [object, array]}}
+        request_id: {type: string, description: Presente em falhas internas para suporte}
+  responses:
+    Unauthorized: {description: Chave ausente, inválida, revogada ou conta bloqueada, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ValidationError: {description: Dados inválidos, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Conflict: {description: Recurso reservado, transição inválida ou conflito de idempotência, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    NotFound: {description: Recurso não encontrado na conta autenticada, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    RateLimited: {description: Limite por minuto excedido; respeite Retry-After, headers: {Retry-After: {schema: {type: integer}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ServiceUnavailable: {description: Dependência temporariamente indisponível, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
