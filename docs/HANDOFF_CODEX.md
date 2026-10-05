@@ -1,6 +1,6 @@
 # Retomada da separação do Roteirizador
 
-Atualizado em 29/09/2026.
+Atualizado em 05/10/2026.
 
 ## Objetivo
 
@@ -8,8 +8,8 @@ Transformar o Roteirizador em um projeto autônomo, utilizável pelo ClicaDelive
 
 ## Estado desta etapa
 
-- A versão operacional dentro de `C:\xampp\htdocs\clicadelivery\roteirizador` continua preservada.
-- Uma cópia inicial independente foi criada em `C:\xampp\htdocs\roteirizador`.
+- A instalação operacional atual está em `C:\xampp82\htdocs\roteirizador`.
+- A cópia anterior em `C:\xampp\htdocs\roteirizador` foi preservada em backup antes da remoção do XAMPP antigo.
 - O Roteirizador passou a possuir `config/version.php` próprio.
 - O carregador procura primeiro o `.env` do próprio Roteirizador e mantém fallback temporário para o `.env` pai apenas na instalação legada.
 - Foi criado `.env.example` próprio, sem segredos.
@@ -42,7 +42,7 @@ Não remover a pasta interna nem o banco atual até que os testes de integraçã
 
 ## Próxima fase recomendada
 
-1. Abrir `C:\xampp\htdocs\roteirizador` como projeto no Codex.
+1. Abrir `C:\xampp82\htdocs\roteirizador` como projeto no Codex.
 2. Conferir este arquivo e `docs/SEPARACAO_CLICADELIVERY.md`.
 3. Inicializar o repositório Git somente quando solicitado pelo usuário ou depois que a URL do GitHub for informada.
 4. Tornar a cópia independente executável em `http://localhost/roteirizador`.

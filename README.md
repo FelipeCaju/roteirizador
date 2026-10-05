@@ -24,7 +24,7 @@ Todas as entidades operacionais possuem `account_id`. Consultas e APIs devem sem
 1. Cadastrar manualmente destinatário e endereço.
 2. Selecionar entregas prontas.
 3. Escolher entregador.
-4. Informar o ponto inicial.
+4. Escolher o ponto inicial: endereço cadastrado da empresa, endereço de uma entrega ou outra origem manual.
 5. Encerrar na última entrega, retornar à origem ou informar outro destino.
 6. Salvar o lote como rascunho para cálculo posterior.
 7. Consultar CEP e preencher o endereço automaticamente.
@@ -41,7 +41,7 @@ O fallback nunca é exibido como uma falsa rota por ruas: sem geometria viária,
 Para preparar dez entregas públicas em Rio Claro na conta autônoma local:
 
 ```powershell
-C:\xampp\php\php.exe roteirizador\tools\seed_rio_claro.php
+C:\xampp82\php\php.exe roteirizador\tools\seed_rio_claro.php
 ```
 
 O comando é idempotente: pode ser executado novamente sem duplicar entregas. As coordenadas conferidas também são gravadas no cache para que nomes de ruas homônimas não levem o teste a outra cidade. Depois, acesse **Nova rota**, marque os dez locais e escolha o início e o encerramento do percurso.
@@ -52,13 +52,21 @@ Uma rota pode ser editada por completo enquanto ainda estiver planejada: entrega
 
 Cada rota possui uma data programada. Gestores e autônomos podem preparar e editar rotas futuras enquanto elas não começaram. O entregador vinculado visualiza somente as rotas confirmadas atribuídas a ele, inclusive as futuras, mas o início fica bloqueado até a data programada. Apenas o autônomo pode editar a própria rota; o perfil `courier` nunca recebe permissão de edição.
 
-Depois do cálculo, **Confirmar rota** cria a rota operacional em `planned` e persiste suas paradas na ordem otimizada. A rota confirmada continua editável até o início; ao editar, o planejamento anterior é substituído com segurança e precisa ser confirmado novamente.
+Depois do cálculo, **Confirmar rota** cria a rota operacional em `planned` e persiste suas paradas na ordem otimizada. A rota confirmada continua editável até o início; ao editar, o planejamento anterior é substituído com segurança e precisa ser confirmado novamente. Em **Configurações**, a conta mantém nome, CPF/CNPJ, telefone e endereço operacional; este endereço pode ser usado como ponto inicial.
+
+## Migration de endereço da conta
+
+Importe `database/migrations/20261001_account_profile_address.sql` após `20260930_billing_invitation_plan.sql`. Ela cria a tabela `account_addresses`, com um endereço operacional por conta, usado exclusivamente pelo Roteirizador. A migration é idempotente e foi validada no banco local `roteirizador_dev`.
+
+Para a configuração administrativa da Evolution API, importe também `database/migrations/20261005_evolution_settings.sql` após a migration de endereço. Ela cria `system_settings`, onde a API key é armazenada cifrada. Antes de salvá-la na aba **WhatsApp** do administrador, defina `ROTEIRIZADOR_CONFIG_ENCRYPTION_KEY` no `.env` do Roteirizador; essa chave não pode ser perdida nem enviada ao Git.
 
 Campos de CEP, número do imóvel e telefone aceitam somente algarismos na interface e são validados novamente no servidor. A tela operacional permite iniciar a rota, iniciar apenas a próxima parada, registrar entrega ou falha, exigir observação na falha e anexar foto/PDF opcional de até 10 MB.
 
 Ao iniciar cada parada, o cliente com telefone cadastrado recebe uma mensagem de início do percurso. Cada tentativa fica auditada em `delivery_notifications` e a chave única impede envio duplicado. Durante uma rota ativa, o entregador/autônomo pode compartilhar a geolocalização do aparelho; o gestor consulta a última posição sem poder substituí-la.
 
 Falhas temporárias de WhatsApp são reagendadas com intervalo crescente e podem ser acompanhadas ou reenviadas em **Avisos**. Em produção, execute `php roteirizador/cron/notifications_retry.php` a cada minuto. O processo respeita o máximo de cinco tentativas por mensagem.
+
+As notificações de WhatsApp aceitam Evolution API tradicional e Evolution GO, configuradas no próprio Roteirizador. Na API tradicional, informe `ROTEIRIZADOR_EVOLUTION_API_URL`, `ROTEIRIZADOR_EVOLUTION_API_KEY` e `ROTEIRIZADOR_EVOLUTION_INSTANCE`; na GO, informe a URL raiz e o token individual da instância como `ROTEIRIZADOR_EVOLUTION_API_KEY` (a instância é dispensada). O sistema identifica GO pela sonda somente de leitura `/server/ok` e então envia por `/send/text`; a API tradicional mantém `/message/sendText/{instância}`. Cada parada pode avisar o início do percurso, a entrega realizada ou a não realização com a justificativa registrada. As credenciais não devem ser compartilhadas com outro projeto.
 
 A API pública v1 é administrada em **Integrações API**. O contrato e exemplos estão em `Docs/api_roteirizador_v1.md`.
 
@@ -74,7 +82,7 @@ Entregas sincronizadas do ClicaDelivery exibem **Abrir pedido** com nome, telefo
 
 ## Integração com o ClicaDelivery
 
-O menu de roteirização do ClicaDelivery abre diretamente o serviço independente. A ponte provisiona a conta da empresa, sincroniza automaticamente todos os pedidos elegíveis e motoboys e cria um acesso SSO descartável de cinco minutos. A seleção e a distribuição dos pedidos acontecem somente no Roteirizador. O endereço da empresa preenche automaticamente a origem. Confirmação, início, resultado e liberação da entrega são sincronizados de volta ao pedido original por `routing_provider` e `external_route_id`. O entregador vinculado acessa somente as próprias rotas pelo atalho exibido no painel de motoboy.
+O menu de roteirização do ClicaDelivery abre diretamente o serviço independente. A ponte provisiona a conta da empresa, sincroniza automaticamente todos os pedidos elegíveis e motoboys e cria um acesso SSO descartável de cinco minutos. A seleção e a distribuição dos pedidos acontecem somente no Roteirizador. O endereço da empresa é mantido nas Configurações do próprio Roteirizador e pode ser escolhido como origem. Confirmação, início, resultado e liberação da entrega são sincronizados de volta ao pedido original por `routing_provider` e `external_route_id`. O entregador vinculado acessa somente as próprias rotas pelo atalho exibido no painel de motoboy.
 
 Antes de ativar em outra base do ClicaDelivery, execute `roteirizador/database/clicadelivery_integration.sql`.
 

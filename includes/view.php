@@ -32,13 +32,12 @@ function routerPageStart(string $title, ?array $user = null): void
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{$fullTitle}</title>
-  <link rel="stylesheet" href="{$base}/../assets/css/style.css">
+  <link rel="icon" type="image/png" href="{$base}/assets/images/track7-icon.png?v={$trackIconVersion}">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="{$base}/assets/app.css?v={$appCssVersion}">
   <link rel="stylesheet" href="{$base}/assets/components.css?v={$componentsCssVersion}">
   <link rel="stylesheet" href="{$base}/assets/sidebar.css?v={$sidebarCssVersion}">
   <link rel="stylesheet" href="{$base}/assets/track7-brand.css">
-  <script src="{$base}/../assets/js/app_dialogs.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 <body>
@@ -49,9 +48,9 @@ HTML;
         $currentQuery = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY) ?: '');
         $current = $currentPath . ($currentQuery === '' ? '' : '?' . $currentQuery);
         $dashboard = routerSidebarLink($base, 'dashboard.php', 'Dashboard', 'fa-table-cells-large', $current);
-        if($user['role']==='platform_admin'){$groups='<p class="sidebar-group-title">GESTÃO</p>'.routerSidebarLink($base, 'admin_billing.php?tab=plans', 'Planos', 'fa-layer-group', $current).routerSidebarLink($base, 'admin_billing.php?tab=invites', 'Convites', 'fa-paper-plane', $current).routerSidebarLink($base, 'admin_billing.php?tab=clients', 'Clientes', 'fa-users', $current);}
+        if($user['role']==='platform_admin'){$groups='<p class="sidebar-group-title">GESTÃO</p>'.routerSidebarLink($base, 'admin_billing.php?tab=plans', 'Planos', 'fa-layer-group', $current).routerSidebarLink($base, 'admin_billing.php?tab=invites', 'Convites', 'fa-paper-plane', $current).routerSidebarLink($base, 'admin_billing.php?tab=clients', 'Clientes', 'fa-users', $current).routerSidebarLink($base, 'admin_billing.php?tab=evolution', 'WhatsApp', 'fa-whatsapp', $current);}
         elseif($user['account_type']==='integration'){$groups='<p class="sidebar-group-title">INTEGRAÇÃO</p>'.routerSidebarLink($base, 'api_clients.php', 'API e documentação', 'fa-code', $current).routerSidebarLink($base, 'billing_portal.php', 'Meu plano', 'fa-credit-card', $current);}
-        else{$routes=routerSidebarLink($base, 'routes.php', 'Rotas', 'fa-route', $current);$deliveries=routerSidebarLink($base, 'deliveries.php', 'Entregas', 'fa-box', $current);$reports=$user['role']==='courier'?'':routerSidebarLink($base, 'reports.php', 'Relatórios', 'fa-chart-column', $current);$notifications=$user['role']==='courier'?'':routerSidebarLink($base, 'notifications.php', 'Avisos', 'fa-bell', $current);$plan=$user['role']==='courier'?'':routerSidebarLink($base, 'billing_portal.php', 'Plano', 'fa-credit-card', $current);$courierClica=$user['role']==='courier'&&!empty($user['is_clicadelivery'])?routerSidebarLink($base, 'clicadelivery_courier.php', 'Tela do motoboy', 'fa-motorcycle', $current):'';$groups='<p class="sidebar-group-title">OPERAÇÃO</p>'.$routes.$deliveries.$courierClica.$notifications.'<p class="sidebar-group-title">GESTÃO</p>'.$reports.$plan;}
+        else{$routes=routerSidebarLink($base, 'routes.php', 'Rotas', 'fa-route', $current);$deliveries=routerSidebarLink($base, 'deliveries.php', 'Entregas', 'fa-box', $current);$couriers=$user['role']==='courier'?'':routerSidebarLink($base, 'couriers.php', 'Entregadores', 'fa-motorcycle', $current);$reports=$user['role']==='courier'?'':routerSidebarLink($base, 'reports.php', 'Relatórios', 'fa-chart-column', $current);$notifications=$user['role']==='courier'?'':routerSidebarLink($base, 'notifications.php', 'Avisos', 'fa-bell', $current);$plan=$user['role']==='courier'?'':routerSidebarLink($base, 'billing_portal.php', 'Plano', 'fa-credit-card', $current);$courierClica=$user['role']==='courier'&&!empty($user['is_clicadelivery'])?routerSidebarLink($base, 'clicadelivery_courier.php', 'Tela do motoboy', 'fa-motorcycle', $current):'';$groups='<p class="sidebar-group-title">OPERAÇÃO</p>'.$routes.$deliveries.$couriers.$courierClica.$notifications.'<p class="sidebar-group-title">GESTÃO</p>'.$reports.$plan;}
         $clicaUrl = routerEscape(dirname(routerBasePath()) . '/pages/dashboard.php');
         $backToClica = !empty($user['is_clicadelivery']) ? '<a class="sidebar-link back-clica" href="'.$clicaUrl.'"><i class="fa-solid fa-arrow-left"></i><span>Voltar ao ClicaDelivery</span></a>' : '';
         $settingsActive = $current === 'account.php' ? ' is-active' : '';

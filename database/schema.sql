@@ -47,6 +47,41 @@ CREATE TABLE IF NOT EXISTS couriers (
   CONSTRAINT fk_couriers_user FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS account_addresses (
+  account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  postal_code VARCHAR(8) NULL,
+  street VARCHAR(180) NULL,
+  number VARCHAR(30) NULL,
+  complement VARCHAR(120) NULL,
+  district VARCHAR(120) NULL,
+  city VARCHAR(120) NULL,
+  state CHAR(2) NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_account_addresses_account FOREIGN KEY (account_id) REFERENCES accounts(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+  setting_value LONGTEXT NOT NULL,
+  is_encrypted TINYINT(1) NOT NULL DEFAULT 0,
+  updated_by BIGINT UNSIGNED NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_system_settings_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS account_addresses (
+  account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  postal_code VARCHAR(8) NULL,
+  street VARCHAR(180) NULL,
+  number VARCHAR(30) NULL,
+  complement VARCHAR(120) NULL,
+  district VARCHAR(120) NULL,
+  city VARCHAR(120) NULL,
+  state CHAR(2) NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_account_addresses_account FOREIGN KEY (account_id) REFERENCES accounts(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS api_clients (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   account_id BIGINT UNSIGNED NOT NULL,

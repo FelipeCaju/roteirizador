@@ -1,6 +1,6 @@
 # Plano de separação do ClicaDelivery
 
-Atualizado em 29/09/2026.
+Atualizado em 05/10/2026.
 
 ## Arquitetura alvo
 
@@ -95,7 +95,7 @@ Cada produto possui repositório, banco, usuário SQL, `.env`, versão, storage,
 
 ### 29/09/2026 — preparação da extração
 
-- Criada cópia em `C:\xampp\htdocs\roteirizador`.
+- A instalação operacional foi movida para `C:\xampp82\htdocs\roteirizador`.
 - Nenhum arquivo foi removido do ClicaDelivery.
 - Criadas configuração de versão, exemplo de ambiente e documentação de retomada próprias.
 - Mantida compatibilidade temporária com a instalação interna.

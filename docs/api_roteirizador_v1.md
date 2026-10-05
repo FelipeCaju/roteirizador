@@ -69,7 +69,7 @@ curl -X POST "http://localhost/roteirizador/api/v1/route_preview.php" \
 Confirme a rota somente após validar a prévia:
 
 ```bash
-curl -X POST "http://localhost/clicadelivery/roteirizador/api/v1/route_confirm.php" \
+curl -X POST "http://localhost:8082/roteirizador/api/v1/route_confirm.php" \
   -H "Authorization: Bearer rtr_SUA_CHAVE" \
   -H "Content-Type: application/json" \
   -d '{"route_job_id":123}'

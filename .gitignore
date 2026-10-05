@@ -3,6 +3,7 @@
 !/.env.example
 /storage/evidence/*
 !/storage/evidence/.gitkeep
+/storage/migration-backups/
 /logs/*
 *.log
 *.tmp

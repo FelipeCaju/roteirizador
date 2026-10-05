@@ -67,4 +67,4 @@ Servidores públicos padrão servem para desenvolvimento/contingência, não par
 
 ## Instalação em outra máquina
 
-Siga `setup/local_clone/README.md`. Após importar os bancos, execute `C:\xampp\php\php.exe tests\run_all.php` na raiz.
+Siga `setup/local_clone/README.md`. Após importar os bancos, execute `C:\xampp82\php\php.exe tests\run_all.php` na raiz.
