@@ -1,4 +1,4 @@
--- Roteirizador 1.6.0 / build 20260930.1
+-- Migration 002. Roteirizador 1.6.0 / build 20260930.1
 -- Importe após as migrations de 20260929.
 -- Vincula cada novo convite ao plano escolhido pelo administrador.
 ALTER TABLE billing_invitations

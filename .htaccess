@@ -1,5 +1,7 @@
 Options -Indexes
 
+AddType application/manifest+json .webmanifest
+
 # Preserva o Bearer token em handlers Apache CGI/FastCGI.
 SetEnvIfNoCase Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
 

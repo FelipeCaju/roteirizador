@@ -1,15 +1,28 @@
 # Checklist de produção do Roteirizador
 
+## Publicação em cPanel
+
+1. Selecione PHP 8.1 ou superior, com `pdo_mysql`, `curl`, `openssl`, `fileinfo`, `mbstring` e `zip` habilitados.
+2. Crie um banco MySQL e um usuário exclusivos do Roteirizador; não reutilize o banco ou usuário de outro produto.
+3. No phpMyAdmin, importe primeiro `database/schema.sql` e depois as migrations, nesta ordem: `20260929_001_api_provisioning_sso_webhooks.sql`, `20260930_002_billing_invitation_plan.sql`, `20261001_003_account_profile_address.sql` e `20261005_004_evolution_settings.sql`.
+   Em uma base que já recebeu os arquivos com os nomes antigos, não os reimporte: a numeração foi acrescentada somente para orientar novas instalações.
+4. Envie os arquivos para `public_html/roteirizador` (ou ajuste `APP_URL` se usar outro caminho), incluindo o `.htaccess`. Crie `.env` a partir de `.env.example`, com `APP_ENV=production`, `APP_DEBUG=false`, URL HTTPS e as credenciais do banco.
+5. Dê permissão de escrita somente ao usuário PHP em `storage/evidence` e `storage/migration-backups`; mantenha `storage`, `config`, `database`, `includes` e `tools` bloqueados pelo `.htaccess`.
+6. Configure o cron do cPanel a cada minuto: `/usr/local/bin/php /home/USUARIO/public_html/roteirizador/cron/notifications_retry.php`.
+7. Após publicar, execute `tools/diagnose.php` pelo terminal do cPanel e verifique `https://seu-dominio/roteirizador/api/v1/health.php`.
+8. Caso integre ao ClicaDelivery, implemente no outro produto o receptor descrito em `docs/clicadelivery_webhook_contract.md`; não conceda acesso SQL entre os produtos.
+9. Para rastreamento, publique também `manifest.webmanifest`, `service-worker.js` e `assets/location-tracking.js`; o site precisa usar HTTPS para o navegador permitir PWA e geolocalização.
+
 ## Infraestrutura
 
 - Usar HTTPS e manter `APP_DEBUG=false`.
 - Criar banco próprio e usuário SQL com acesso apenas ao banco do Roteirizador.
 - Preencher `ROTEIRIZADOR_DB_HOST`, `ROTEIRIZADOR_DB_NAME`, `ROTEIRIZADOR_DB_USER` e `ROTEIRIZADOR_DB_PASS` no `.env`.
 - Importar `roteirizador/database/schema.sql` em instalação nova.
-- Em base antiga, aplicar `clicadelivery_integration.sql` no banco do ClicaDelivery e `notification_retry.sql` no banco do Roteirizador, quando aplicável.
+- Em base antiga, aplique somente as migrations que ainda não foram aplicadas; `clicadelivery_integration.sql` não faz parte da instalação independente.
 - Aplicar `billing.sql` e `api_events.sql` em instalações anteriores aos planos e eventos públicos da API.
 - Aplicar `security_operations.sql` em instalações anteriores à proteção de login e aos eventos operacionais.
-- Configurar o Access Token global do Mercado Pago no painel do ClicaDelivery; sem ele o administrador pode montar planos e liberar cortesias, mas o checkout pago permanece indisponível.
+- Configure `ROTEIRIZADOR_MP_ACCESS_TOKEN` no `.env` para habilitar checkout pago do Mercado Pago.
 - Garantir escrita do PHP somente em `roteirizador/storage/evidence`; o acesso HTTP direto à pasta deve permanecer bloqueado.
 
 ## Rotinas
@@ -20,7 +33,7 @@
 - Executar `php roteirizador/tools/diagnose.php` periodicamente para validar banco, tabelas, armazenamento e extensões.
 - Monitorar eventos `error` e `critical` em `system_events`; falhas 5xx da API possuem `request_id` para correlação.
 - Validar com `php roteirizador/tools/backup.php --check` e agendar diariamente `php roteirizador/tools/backup.php --output=/diretorio/fora-do-site`.
-- A rotina exporta os dois bancos, compacta, inclui evidências e gera manifesto com SHA-256. Copiar o resultado para outro servidor.
+- A rotina exporta somente o banco do Roteirizador, compacta, inclui evidências e gera manifesto com SHA-256. Copie o resultado para outro servidor.
 - Manter, conforme capacidade e LGPD, ao menos 7 cópias diárias, 4 semanais e 6 mensais.
 
 ## Segurança operacional
@@ -37,8 +50,8 @@
 
 1. Coloque o sistema em manutenção e preserve o banco atual antes de restaurar.
 2. Confira os SHA-256 registrados no `manifest.json`.
-3. Descompacte `clicadelivery.sql.gz` e `roteirizador.sql.gz`.
-4. Restaure primeiro o ClicaDelivery e depois o Roteirizador com um usuário administrativo temporário do MySQL.
+3. Descompacte `roteirizador.sql.gz`.
+4. Restaure o Roteirizador com um usuário administrativo temporário do MySQL.
 5. Extraia `evidence.zip` em `roteirizador/storage/evidence`, preservando as subpastas.
 6. Reaplique permissões: o PHP escreve em `storage`, mas o servidor web nunca serve os arquivos diretamente.
 7. Execute `php roteirizador/tools/diagnose.php` e `php tests/run_all.php`.

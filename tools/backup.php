@@ -2,13 +2,12 @@
 declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit("CLI only\n"); }
-require_once dirname(__DIR__,2) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/database.php';
 
 $checkOnly = in_array('--check', $argv, true);
 $outputArg = null;
 foreach ($argv as $arg) if (str_starts_with($arg, '--output=')) $outputArg = substr($arg, 9);
-$outputRoot = $outputArg ?: dirname(__DIR__,2) . '/BANCO DE DADOS/backups_roteirizador';
+$outputRoot = $outputArg ?: dirname(__DIR__) . '/storage/migration-backups';
 $dump = getenv('MYSQLDUMP_BIN') ?: (PHP_OS_FAMILY === 'Windows' ? 'C:\\xampp\\mysql\\bin\\mysqldump.exe' : 'mysqldump');
 
 if (!is_file($dump) && !str_contains($dump, DIRECTORY_SEPARATOR)) {
@@ -18,7 +17,7 @@ if (!is_file($dump) && !str_contains($dump, DIRECTORY_SEPARATOR)) {
     $dump = trim($found[0]);
 }
 
-try { getDB()->getConnection()->query('SELECT 1'); routerDb()->query('SELECT 1'); }
+try { routerDb()->query('SELECT 1'); }
 catch (Throwable $e) { fwrite(STDERR,"Falha de conexão: {$e->getMessage()}\n"); exit(1); }
 
 if ($checkOnly) { echo "OK: bancos acessíveis e mysqldump disponível em {$dump}.\n"; exit(0); }
@@ -27,10 +26,7 @@ $stamp = date('Ymd_His');
 $target = rtrim(str_replace('\\','/',$outputRoot),'/') . '/' . $stamp;
 if (!is_dir($target) && !mkdir($target,0770,true) && !is_dir($target)) { fwrite(STDERR,"Não foi possível criar {$target}.\n"); exit(1); }
 
-$databases = [
-    'clicadelivery' => ['host'=>DB_HOST,'user'=>DB_USER,'pass'=>DB_PASS,'name'=>DB_NAME],
-    'roteirizador' => ['host'=>ROUTER_DB_HOST,'user'=>ROUTER_DB_USER,'pass'=>ROUTER_DB_PASS,'name'=>ROUTER_DB_NAME],
-];
+$databases = ['roteirizador' => ['host'=>ROUTER_DB_HOST,'user'=>ROUTER_DB_USER,'pass'=>ROUTER_DB_PASS,'name'=>ROUTER_DB_NAME]];
 $files = [];
 foreach ($databases as $label=>$cfg) {
     $raw = $target . '/' . $label . '.sql';

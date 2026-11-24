@@ -16,13 +16,7 @@ function routerLoadEnvironment(): void
     $projectRoot = dirname(__DIR__);
     $envPath = $projectRoot . DIRECTORY_SEPARATOR . '.env';
     if (!is_file($envPath)) {
-        // Compatibilidade temporária enquanto o módulo ainda roda dentro do
-        // repositório do ClicaDelivery. A cópia independente usa seu próprio .env.
-        $legacyEnvPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.env';
-        if (!is_file($legacyEnvPath)) {
-            return;
-        }
-        $envPath = $legacyEnvPath;
+        return;
     }
 
     foreach (file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
@@ -48,13 +42,18 @@ function routerEnv(string $key, ?string $default = null): ?string
 routerLoadEnvironment();
 
 const ROUTER_APP_NAME = 'Track7';
-define('ROUTER_DB_HOST', routerEnv('ROTEIRIZADOR_DB_HOST', routerEnv('DB_HOST', 'localhost')));
+define('ROUTER_DB_HOST', routerEnv('ROTEIRIZADOR_DB_HOST', 'localhost'));
 define('ROUTER_DB_NAME', routerEnv('ROTEIRIZADOR_DB_NAME', 'roteirizador_dev'));
-define('ROUTER_DB_USER', routerEnv('ROTEIRIZADOR_DB_USER', routerEnv('DB_USER', '')));
-define('ROUTER_DB_PASS', routerEnv('ROTEIRIZADOR_DB_PASS', routerEnv('DB_PASS', '')));
+define('ROUTER_DB_USER', routerEnv('ROTEIRIZADOR_DB_USER', ''));
+define('ROUTER_DB_PASS', routerEnv('ROTEIRIZADOR_DB_PASS', ''));
 
 function routerBasePath(): string
 {
+    $configured = trim((string) routerEnv('APP_URL', ''));
+    if ($configured !== '') {
+        $path = (string) parse_url($configured, PHP_URL_PATH);
+        return rtrim($path === '' ? '/' : $path, '/') ?: '/';
+    }
     $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $marker = '/roteirizador/';
     $position = strpos($script, $marker);

@@ -1,5 +1,5 @@
--- Roteirizador 1.16.0 / build 20261005.3
--- Importe após 20261001_account_profile_address.sql.
+-- Migration 004. Roteirizador 1.16.0 / build 20261005.3
+-- Importe após 20261001_003_account_profile_address.sql.
 -- Guarda configurações globais cifradas do provedor de WhatsApp do Roteirizador.
 CREATE TABLE IF NOT EXISTS system_settings (
   setting_key VARCHAR(100) NOT NULL PRIMARY KEY,

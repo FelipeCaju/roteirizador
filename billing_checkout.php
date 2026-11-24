@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);require_once __DIR__.'/includes/view.php';require_once __DIR__.'/includes/billing_mp.php';
 $user=routerRequireAuth();$pdo=routerDb();$stmt=$pdo->prepare("SELECT s.*,p.name plan_name,p.price,p.duration_days FROM billing_subscriptions s JOIN billing_plans p ON p.id=s.plan_id WHERE s.account_id=? AND s.status='pending' ORDER BY s.id DESC LIMIT 1");$stmt->execute([(int)$user['account_id']]);$sub=$stmt->fetch();if(!$sub){header('Location: '.routerUrl('billing_portal.php'));exit;}
-$error='';$billingEmail=(string)$user['email'];if(preg_match('/^clicadelivery-manager-(\d+)@internal\.local$/',$billingEmail,$match)){$source=routerClicaDb();$sourceUser=$source?$source->fetchOne('SELECT email FROM users WHERE id=? LIMIT 1',[(int)$match[1]]):null;if(!empty($sourceUser['email']))$billingEmail=(string)$sourceUser['email'];}
+$error='';$billingEmail=(string)$user['email'];
 if($_SERVER['REQUEST_METHOD']==='POST'){
  routerVerifyCsrf();$token=routerBillingMpToken();
  if($token==='')$error='Mercado Pago ainda não foi configurado pelo administrador.';

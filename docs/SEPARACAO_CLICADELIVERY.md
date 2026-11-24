@@ -25,7 +25,7 @@ Cada produto possui repositório, banco, usuário SQL, `.env`, versão, storage,
 
 - [x] Manter banco próprio `roteirizador_dev`.
 - [ ] Garantir usuário SQL exclusivo do Roteirizador.
-- [x] Criar migrations incrementais versionadas (20260929_api_provisioning_sso_webhooks.sql).
+- [x] Criar migrations incrementais versionadas (20260929_001_api_provisioning_sso_webhooks.sql).
 - [ ] Proibir acesso do Roteirizador ao banco do ClicaDelivery.
 - [ ] Proibir acesso do ClicaDelivery ao banco do Roteirizador.
 
@@ -102,6 +102,6 @@ Cada produto possui repositório, banco, usuário SQL, `.env`, versão, storage,
 
 ### 29/09/2026 — API administrativa de transição
 
-- Criada a migration `20260929_api_provisioning_sso_webhooks.sql`; ela adiciona a permissão explícita de provisionamento, identidades externas e a estrutura de outbox.
+- Criada a migration `20260929_001_api_provisioning_sso_webhooks.sql`; ela adiciona a permissão explícita de provisionamento, identidades externas e a estrutura de outbox.
 - Adicionados endpoints autenticados para provisionar contas/gestores/entregadores e emitir SSO descartável.
 - Nenhuma conexão, sessão ou import do ClicaDelivery foi adicionada.

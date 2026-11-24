@@ -1,4 +1,4 @@
--- Roteirizador 1.2.0 / build 20260929.3
+-- Migration 001. Roteirizador 1.2.0 / build 20260929.3
 -- Importe após database/schema.sql. Esta migration é idempotente em MySQL 8.0.29+.
 -- Efeito: permite credenciais de provisionamento, mapeia identidades externas,
 -- cria tokens SSO emitidos por API e prepara a outbox transacional de webhooks.

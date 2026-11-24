@@ -1,0 +1,10 @@
+{
+  "name": "Track7 Entregas",
+  "short_name": "Track7",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f97316",
+  "icons": [{"src": "assets/images/track7-icon.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any maskable"}]
+}

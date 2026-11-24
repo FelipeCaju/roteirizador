@@ -1,5 +1,5 @@
--- Roteirizador 1.13.0 / build 20261001.3
--- Importe após 20260930_billing_invitation_plan.sql.
+-- Migration 003. Roteirizador 1.13.0 / build 20261001.3
+-- Importe após 20260930_002_billing_invitation_plan.sql.
 -- Armazena o endereço operacional da conta sem depender de outros produtos.
 CREATE TABLE IF NOT EXISTS account_addresses (
   account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,

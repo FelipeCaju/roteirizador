@@ -17,7 +17,7 @@ O contrato técnico oficial está em `roteirizador/openapi.yaml` no padrão Open
 
 ## Provisionamento e SSO administrativo
 
-Antes de usar `POST /admin/provision` e `POST /admin/sso`, importe a migration `database/migrations/20260929_api_provisioning_sso_webhooks.sql`. Uma chave de integração só pode usar esses endpoints quando `api_clients.can_provision` estiver ativado pelo administrador do banco. A chave permanece armazenada apenas como hash.
+Antes de usar `POST /admin/provision` e `POST /admin/sso`, importe a migration `database/migrations/20260929_001_api_provisioning_sso_webhooks.sql`. Uma chave de integração só pode usar esses endpoints quando `api_clients.can_provision` estiver ativado pelo administrador do banco. A chave permanece armazenada apenas como hash.
 
 `/admin/provision` recebe o `provider`, o identificador estável da conta externa, o gestor e até 200 entregadores. A repetição com a mesma `Idempotency-Key` é segura. `/admin/sso` emite uma URL de uso único, válida de 60 a 600 segundos, para uma identidade que já tenha sido provisionada. Essa URL deve ser redirecionada pelo servidor consumidor, nunca exposta em logs ou enviada a terceiros.
 

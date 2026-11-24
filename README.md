@@ -8,7 +8,7 @@ Serviço independente de roteirização usado pelo ClicaDelivery, por integraç�
 - Saúde: `http://localhost/roteirizador/api/v1/health.php`
 - Banco padrão: `roteirizador_dev`
 
-O serviço lê `ROTEIRIZADOR_DB_HOST`, `ROTEIRIZADOR_DB_NAME`, `ROTEIRIZADOR_DB_USER` e `ROTEIRIZADOR_DB_PASS` do seu próprio `.env`. O fallback legado permanece apenas durante a transição.
+O serviço lê `ROTEIRIZADOR_DB_HOST`, `ROTEIRIZADOR_DB_NAME`, `ROTEIRIZADOR_DB_USER` e `ROTEIRIZADOR_DB_PASS` exclusivamente do seu próprio `.env`.
 
 ## Perfis
 
@@ -56,9 +56,9 @@ Depois do cálculo, **Confirmar rota** cria a rota operacional em `planned` e pe
 
 ## Migration de endereço da conta
 
-Importe `database/migrations/20261001_account_profile_address.sql` após `20260930_billing_invitation_plan.sql`. Ela cria a tabela `account_addresses`, com um endereço operacional por conta, usado exclusivamente pelo Roteirizador. A migration é idempotente e foi validada no banco local `roteirizador_dev`.
+Importe `database/migrations/20261001_003_account_profile_address.sql` após `20260930_002_billing_invitation_plan.sql`. Ela cria a tabela `account_addresses`, com um endereço operacional por conta, usado exclusivamente pelo Roteirizador. A migration é idempotente e foi validada no banco local `roteirizador_dev`.
 
-Para a configuração administrativa da Evolution API, importe também `database/migrations/20261005_evolution_settings.sql` após a migration de endereço. Ela cria `system_settings`, onde a API key é armazenada cifrada. Antes de salvá-la na aba **WhatsApp** do administrador, defina `ROTEIRIZADOR_CONFIG_ENCRYPTION_KEY` no `.env` do Roteirizador; essa chave não pode ser perdida nem enviada ao Git.
+Para a configuração administrativa da Evolution API, importe também `database/migrations/20261005_004_evolution_settings.sql` após a migration de endereço. Ela cria `system_settings`, onde a API key é armazenada cifrada. Antes de salvá-la na aba **WhatsApp** do administrador, defina `ROTEIRIZADOR_CONFIG_ENCRYPTION_KEY` no `.env` do Roteirizador; essa chave não pode ser perdida nem enviada ao Git.
 
 Campos de CEP, número do imóvel e telefone aceitam somente algarismos na interface e são validados novamente no servidor. A tela operacional permite iniciar a rota, iniciar apenas a próxima parada, registrar entrega ou falha, exigir observação na falha e anexar foto/PDF opcional de até 10 MB.
 
