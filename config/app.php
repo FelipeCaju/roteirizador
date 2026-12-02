@@ -51,16 +51,17 @@ function routerBasePath(): string
 {
     $configured = trim((string) routerEnv('APP_URL', ''));
     if ($configured !== '') {
-        $path = (string) parse_url($configured, PHP_URL_PATH);
-        return rtrim($path === '' ? '/' : $path, '/') ?: '/';
+        $parts = parse_url($configured);
+        if (is_array($parts) && isset($parts['scheme'], $parts['host']) && in_array(strtolower((string) $parts['scheme']), ['http', 'https'], true)) {
+            return rtrim((string) ($parts['path'] ?? ''), '/');
+        }
+        if (str_starts_with($configured, '/')) {
+            return rtrim($configured, '/');
+        }
     }
     $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
-    $marker = '/roteirizador/';
-    $position = strpos($script, $marker);
-    if ($position !== false) {
-        return substr($script, 0, $position) . '/roteirizador';
-    }
-    return '/roteirizador';
+    $directory = str_replace('\\', '/', dirname($script));
+    return $directory === '/' || $directory === '.' ? '' : rtrim($directory, '/');
 }
 
 function routerUrl(string $path = ''): string
