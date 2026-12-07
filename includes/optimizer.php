@@ -35,6 +35,23 @@ function routerHttpJson(string $url, array $headers = [], int $timeout = 10): ?a
     return is_array($decoded) ? $decoded : null;
 }
 
+function routerHttpJsonPost(string $url, array $payload, array $headers = [], int $timeout = 20): ?array
+{
+    $headers = array_merge(['Content-Type: application/json'], $headers);
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    if (!is_string($body)) return null;
+    if (function_exists('curl_init')) {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_CONNECTTIMEOUT=>min(5,$timeout),CURLOPT_TIMEOUT=>$timeout,CURLOPT_HTTPHEADER=>array_merge(['Accept: application/json','User-Agent: '.routerEnv('ROTEIRIZADOR_HTTP_USER_AGENT','Roteirizador/1.0')],$headers),CURLOPT_SSL_VERIFYPEER=>true]);
+        $raw = curl_exec($curl); $status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE); curl_close($curl);
+        if (!is_string($raw) || $status < 200 || $status >= 300) return null;
+        $decoded=json_decode($raw,true); return is_array($decoded)?$decoded:null;
+    }
+    $context=stream_context_create(['http'=>['method'=>'POST','timeout'=>$timeout,'ignore_errors'=>true,'header'=>implode("\r\n",array_merge(['Accept: application/json','User-Agent: '.routerEnv('ROTEIRIZADOR_HTTP_USER_AGENT','Roteirizador/1.0')],$headers))."\r\n",'content'=>$body]]);
+    $raw=@file_get_contents($url,false,$context); $decoded=$raw===false?null:json_decode($raw,true);
+    return is_array($decoded)?$decoded:null;
+}
+
 function routerOsrmJson(string $path, int $timeout = 15): ?array
 {
     $configured = array_values(array_filter(array_map('trim', explode(',', (string)routerEnv('ROTEIRIZADOR_OSRM_URLS', 'https://router.project-osrm.org,https://routing.openstreetmap.de/routed-car')))));
@@ -130,6 +147,38 @@ function routerOptimizeSequence(array $stops,array $origin,?array $destination):
     $totalKm=$totalMin=0.0;$ordered=[];$legs=[];
     for($i=1;$i<count($route);$i++){$from=$route[$i-1];$to=$route[$i];$km=(float)$dist[$from][$to];$min=(float)$dur[$from][$to];$totalKm+=$km;$totalMin+=$min;$legs[]=['km'=>round($km,2),'min'=>round($min,1)];if($to>=1&&$to<=$n){$stop=$stops[$to-1];$stop['distance_from_prev_km']=round($km,2);$stop['duration_from_prev_min']=round($min,1);$ordered[]=$stop;}}
     return ['engine'=>$matrix['engine'],'stops'=>$ordered,'distance_km'=>round($totalKm,2),'duration_min'=>round($totalMin,1),'legs'=>$legs];
+}
+
+function routerDecodePolyline(string $encoded): array
+{
+    $coordinates=[];$index=0;$lat=0;$lng=0;$length=strlen($encoded);
+    while($index<$length){foreach([0,1] as $component){$shift=0;$result=0;do{$byte=ord($encoded[$index++])-63;$result|=($byte&31)<<$shift;$shift+=5;}while($byte>=32&&$index<$length);$delta=($result&1)?~($result>>1):($result>>1);if($component===0)$lat+=$delta;else $lng+=$delta;}$coordinates[]=[round($lng/1e5,6),round($lat/1e5,6)];}
+    return $coordinates;
+}
+
+function routerGoogleRoute(array $stops,array $origin,?array $destination): ?array
+{
+    $provider=strtolower((string)routerEnv('ROTEIRIZADOR_ROUTING_PROVIDER',routerEnv('ROUTING_PROVIDER','osrm')));
+    $key=(string)routerEnv('GOOGLE_MAPS_API_KEY','');
+    if($provider!=='google'||$key===''||!$stops)return null;
+    $workingStops=$stops;$end=$destination;
+    if(!$end){$fallback=routerOptimizeSequence($stops,$origin,null);$workingStops=$fallback['stops'];$end=array_pop($workingStops);}
+    $point=static fn(array $p):array=>['location'=>['latLng'=>['latitude'=>(float)$p['lat'],'longitude'=>(float)$p['lng']]]];
+    $payload=['origin'=>$point($origin),'destination'=>$point($end),'intermediates'=>array_map($point,$workingStops),'travelMode'=>'DRIVE','routingPreference'=>'TRAFFIC_UNAWARE','polylineQuality'=>'HIGH_QUALITY','languageCode'=>'pt-BR','units'=>'METRIC','optimizeWaypointOrder'=>count($workingStops)>1];
+    $fields='routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex,routes.legs.distanceMeters,routes.legs.duration';
+    $data=routerHttpJsonPost('https://routes.googleapis.com/directions/v2:computeRoutes',$payload,['X-Goog-Api-Key: '.$key,'X-Goog-FieldMask: '.$fields],25);
+    $route=$data['routes'][0]??null;if(!is_array($route)||empty($route['polyline']['encodedPolyline']))return null;
+    $indexes=$route['optimizedIntermediateWaypointIndex']??array_keys($workingStops);$ordered=[];
+    foreach($indexes as $index)if(isset($workingStops[(int)$index]))$ordered[]=$workingStops[(int)$index];
+    if(!$destination)$ordered[]=$end;
+    $legs=$route['legs']??[];$totalKm=round(((float)($route['distanceMeters']??0))/1000,2);$duration=(float)rtrim((string)($route['duration']??'0s'),'s')/60;
+    foreach($ordered as $i=>&$stop){$leg=$legs[$i]??[];$stop['distance_from_prev_km']=round(((float)($leg['distanceMeters']??0))/1000,2);$stop['duration_from_prev_min']=round(((float)rtrim((string)($leg['duration']??'0s'),'s'))/60,1);}unset($stop);
+    return ['engine'=>'google_routes','stops'=>$ordered,'distance_km'=>$totalKm,'duration_min'=>round($duration,1),'legs'=>[],'geometry'=>routerDecodePolyline((string)$route['polyline']['encodedPolyline']),'geometry_provider'=>'google_routes'];
+}
+
+function routerCalculateRoute(array $stops,array $origin,?array $destination): array
+{
+    return routerGoogleRoute($stops,$origin,$destination)??routerOptimizeSequence($stops,$origin,$destination);
 }
 
 function routerRouteGeometry(array $points): ?array
