@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 routerPageStart('Cadastrar entrega', $user);
 ?>
-<section class="page-heading"><div><p class="eyebrow">NOVA ENTREGA</p><h1>Cadastrar endereço</h1><p>CEP, número, cidade e UF ajudam a localizar corretamente a parada.</p></div></section>
+<section class="page-heading"><div><p class="eyebrow">NOVA ENTREGA</p><h1>Cadastrar endereço</h1><p>O CEP é opcional; informe número, cidade e UF para localizar corretamente a parada.</p></div></section>
 <?php if(isset($_GET['created'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Entrega adicionada','Cadastre a próxima entrega do lote.'));</script><?php endif; ?>
 <?php if ($errors): ?><div class="alert"><strong>Revise os dados:</strong><ul><?php foreach ($errors as $error): ?><li><?= routerEscape($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 <form class="panel form-grid" method="post">
@@ -49,7 +49,7 @@ routerPageStart('Cadastrar entrega', $user);
   <label>Nome <span>opcional</span><input name="recipient_name" value="<?= routerEscape($form['recipient_name']) ?>"></label>
   <label>Celular para notificações <span>opcional</span><input name="recipient_phone" inputmode="numeric" data-numeric maxlength="15" pattern="[0-9]{10,15}" placeholder="19999999999" value="<?= routerEscape($form['recipient_phone']) ?>"></label>
   <h2 class="form-section">Endereço</h2>
-  <label>CEP<div class="input-action"><input id="postal_code" name="postal_code" inputmode="numeric" data-numeric maxlength="8" pattern="[0-9]{8}" required placeholder="13500000" value="<?= routerEscape($form['postal_code']) ?>"><button id="lookup-cep" class="icon-button" type="button" title="Buscar CEP" aria-label="Buscar CEP"><i class="fa-solid fa-magnifying-glass"></i></button></div></label>
+  <label>CEP <span>opcional</span><div class="input-action"><input id="postal_code" name="postal_code" inputmode="numeric" data-numeric maxlength="8" pattern="[0-9]{8}" placeholder="13500000" value="<?= routerEscape($form['postal_code']) ?>"><button id="lookup-cep" class="icon-button" type="button" title="Buscar CEP" aria-label="Buscar CEP"><i class="fa-solid fa-magnifying-glass"></i></button></div></label>
   <label class="wide">Logradouro<input name="street" required placeholder="Rua, avenida..." value="<?= routerEscape($form['street']) ?>"></label>
   <label>Número<input name="number" inputmode="numeric" data-numeric pattern="[0-9]+" required placeholder="100" value="<?= routerEscape($form['number']) ?>"></label>
   <label>Complemento <span>opcional</span><input name="complement" value="<?= routerEscape($form['complement']) ?>"></label>

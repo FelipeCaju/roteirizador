@@ -27,8 +27,8 @@ function routerDeliveryInput(array $input): array
     ];
 
     $errors = [];
-    if ($data['postal_code'] === '' || strlen($data['postal_code']) !== 8 || $rawPostalCode !== $data['postal_code']) {
-        $errors[] = 'Informe um CEP com 8 números.';
+    if ($data['postal_code'] !== '' && (strlen($data['postal_code']) !== 8 || $rawPostalCode !== $data['postal_code'])) {
+        $errors[] = 'O CEP deve ter 8 números quando informado.';
     }
     if ($data['number'] === '' || !preg_match('/^\d+$/', $rawNumber)) {
         $errors[] = 'Informe o número do endereço usando somente algarismos.';

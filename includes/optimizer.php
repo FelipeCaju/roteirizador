@@ -142,9 +142,10 @@ function routerRouteGeometry(array $points): ?array
 
 function routerGoogleMapsUrl(array $origin,array $stops,?array $destination): string
 {
-    $last=$destination?:['lat'=>$stops[count($stops)-1]['lat'],'lng'=>$stops[count($stops)-1]['lng']];
+    $location = static fn(array $point): string => trim((string) ($point['address'] ?? '')) ?: ((string) $point['lat'] . ',' . (string) $point['lng']);
+    $last=$destination?:$stops[count($stops)-1];
     $waypointStops=$destination?$stops:array_slice($stops,0,-1);
-    $params=['api'=>'1','origin'=>$origin['lat'].','.$origin['lng'],'destination'=>$last['lat'].','.$last['lng'],'travelmode'=>'driving'];
-    if($waypointStops)$params['waypoints']=implode('|',array_map(fn($s)=>$s['lat'].','.$s['lng'],$waypointStops));
+    $params=['api'=>'1','origin'=>$location($origin),'destination'=>$location($last),'travelmode'=>'driving'];
+    if($waypointStops)$params['waypoints']=implode('|',array_map($location,$waypointStops));
     return 'https://www.google.com/maps/dir/?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
 }
