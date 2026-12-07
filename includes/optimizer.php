@@ -164,7 +164,7 @@ function routerGoogleRoute(array $stops,array $origin,?array $destination): ?arr
     $workingStops=$stops;$end=$destination;
     if(!$end){$fallback=routerOptimizeSequence($stops,$origin,null);$workingStops=$fallback['stops'];$end=array_pop($workingStops);}
     $point=static fn(array $p):array=>['location'=>['latLng'=>['latitude'=>(float)$p['lat'],'longitude'=>(float)$p['lng']]]];
-    $payload=['origin'=>$point($origin),'destination'=>$point($end),'intermediates'=>array_map($point,$workingStops),'travelMode'=>'DRIVE','routingPreference'=>'TRAFFIC_UNAWARE','polylineQuality'=>'HIGH_QUALITY','languageCode'=>'pt-BR','units'=>'METRIC','optimizeWaypointOrder'=>count($workingStops)>1];
+    $payload=['origin'=>$point($origin),'destination'=>$point($end),'intermediates'=>array_map($point,$workingStops),'travelMode'=>'DRIVE','routingPreference'=>'TRAFFIC_AWARE','departureTime'=>gmdate('c'),'polylineQuality'=>'HIGH_QUALITY','languageCode'=>'pt-BR','units'=>'METRIC','optimizeWaypointOrder'=>count($workingStops)>1];
     $fields='routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex,routes.legs.distanceMeters,routes.legs.duration';
     $data=routerHttpJsonPost('https://routes.googleapis.com/directions/v2:computeRoutes',$payload,['X-Goog-Api-Key: '.$key,'X-Goog-FieldMask: '.$fields],25);
     $route=$data['routes'][0]??null;if(!is_array($route)||empty($route['polyline']['encodedPolyline']))return null;
