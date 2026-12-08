@@ -61,7 +61,7 @@ HTML;
         $versionTitle = routerEscape(appVersionTitle('router'));
         echo <<<HTML
 <aside class="app-sidebar">
-  <a class="sidebar-brand" href="{$base}/dashboard.php"><img class="sidebar-logo" src="{$base}/assets/images/track7-icon.png?v={$trackIconVersion}" alt="Ícone Track7"><span><strong class="brand-wordmark">Track<span>7</span></strong><small>{$account}</small></span></a>
+  <a class="sidebar-brand" href="{$base}/dashboard.php"><img class="sidebar-logo" src="{$base}/assets/images/track7-icon.png?v={$trackIconVersion}" alt="Ícone Route7"><span><strong class="brand-wordmark">Route<span>7</span></strong><small>{$account}</small></span></a>
   <nav class="sidebar-nav">{$dashboard}{$groups}</nav>
   <div class="sidebar-bottom">{$backToClica}{$settings}<a class="sidebar-logout" href="{$base}/logout.php"><i class="fa-solid fa-right-from-bracket"></i><span>Sair</span></a><small class="sidebar-version" title="{$versionTitle}">{$version}</small></div>
 </aside>

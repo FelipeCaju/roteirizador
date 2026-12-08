@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 routerPageStart('Entrar');
 ?>
 <section class="auth-card">
-  <div class="auth-brand"><img class="logo-mark" src="<?= routerEscape(routerUrl('assets/images/track7-icon.png')) ?>" alt="Ícone Track7"><strong class="brand-wordmark">Track<span>7</span></strong></div>
+  <div class="auth-brand"><img class="logo-mark" src="<?= routerEscape(routerUrl('assets/images/track7-icon.png')) ?>" alt="Ícone Route7"><strong class="brand-wordmark">Route<span>7</span></strong></div>
   <p class="eyebrow">OPERAÇÃO LOGÍSTICA</p>
   <h1>Acesse suas rotas</h1>
   <p class="muted">Área independente para empresas e entregadores autônomos.</p>
@@ -34,7 +34,7 @@ routerPageStart('Entrar');
     <input type="hidden" name="csrf_token" value="<?= routerEscape(routerCsrfToken()) ?>">
     <label>E-mail<input type="email" name="email" value="<?= routerEscape($email) ?>" required autocomplete="email"></label>
     <label>Senha<span class="password-field"><input id="router-login-password" type="password" name="password" required autocomplete="current-password"><button type="button" class="password-toggle" data-password-toggle="router-login-password" aria-label="Mostrar senha"><i class="fa-solid fa-eye"></i></button></span></label>
-    <button type="submit">Entrar no Track7</button>
+    <button type="submit">Entrar no Route7</button>
   </form>
 </section>
 <?php routerPageEnd(); ?>
