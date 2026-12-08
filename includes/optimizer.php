@@ -66,54 +66,41 @@ function routerOsrmJson(string $path, int $timeout = 15): ?array
     return null;
 }
 
-function routerGeocode(int $accountId, string $address): ?array
+function routerGeocodeDetails(int $accountId, string $address): ?array
 {
-    static $lastExternalCallAt = 0.0;
     $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', trim($address)) ?? trim($address));
     if ($normalized === '') return null;
     $hash = hash('sha256', $normalized);
     $pdo = routerDb();
-    $stmt = $pdo->prepare("SELECT lat,lng,status FROM geocode_cache WHERE account_id=? AND address_hash=? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT lat,lng,provider,confidence,status FROM geocode_cache WHERE account_id=? AND address_hash=? LIMIT 1");
     $stmt->execute([$accountId, $hash]);
     $cached = $stmt->fetch();
-    if ($cached) return $cached['status'] === 'found' ? ['lat'=>(float)$cached['lat'],'lng'=>(float)$cached['lng']] : null;
-
-    $elapsed = microtime(true) - $lastExternalCallAt;
-    if ($lastExternalCallAt > 0 && $elapsed < 1.1) {
-        usleep((int) ((1.1 - $elapsed) * 1000000));
+    // CEP identifica uma região, não a porta do imóvel. Resultados antigos de Photon
+    // ou BrasilAPI são ignorados para que nunca sejam usados como parada exata.
+    if ($cached && $cached['status'] === 'found' && $cached['provider'] === 'google_geocoding') {
+        return ['lat'=>(float)$cached['lat'],'lng'=>(float)$cached['lng'],'precision'=>(float)($cached['confidence'] ?? 0)>=90?'exact':'approximate','provider'=>'google_geocoding','cached'=>true];
     }
-    $provider = 'photon';
-    $data = null;
-    $query = $address . ', Brasil';
-    $photonBase=rtrim((string)routerEnv('ROTEIRIZADOR_PHOTON_URL','https://photon.komoot.io'),'/');
-    $photon = preg_match('#^https://#i',$photonBase)?routerHttpJson($photonBase.'/api/?limit=1&q=' . rawurlencode($query), [], 10):null;
-    $coordinates = $photon['features'][0]['geometry']['coordinates'] ?? null;
-    if (is_array($coordinates) && count($coordinates) >= 2) {
-        $data = [['lat' => $coordinates[1], 'lon' => $coordinates[0]]];
-    }
-    if ($data === null && preg_match('/\b(\d{5})-?(\d{3})\b/', $address, $match)) {
-        $provider = 'brasilapi';
-        $cep = $match[1] . $match[2];
-        $brasilApi=rtrim((string)routerEnv('ROTEIRIZADOR_BRASILAPI_URL','https://brasilapi.com.br'),'/');
-        $cepData = preg_match('#^https://#i',$brasilApi)?routerHttpJson($brasilApi.'/api/cep/v2/' . $cep, [], 10):null;
-        $latitude = $cepData['location']['coordinates']['latitude'] ?? null;
-        $longitude = $cepData['location']['coordinates']['longitude'] ?? null;
-        if (is_numeric($latitude) && is_numeric($longitude)) {
-            $data = [['lat' => $latitude, 'lon' => $longitude]];
-        }
-    }
-    if ($data === null && $photon !== null) {
-        $data = [];
-    }
-    $lastExternalCallAt = microtime(true);
-    // Falha de transporte não significa endereço inexistente e não deve poluir o cache.
-    if ($data === null) {
+    $key = trim((string) routerEnv('GOOGLE_MAPS_API_KEY', ''));
+    if ($key === '') return null;
+    $response = routerHttpJson('https://maps.googleapis.com/maps/api/geocode/json?address=' . rawurlencode($address . ', Brasil') . '&language=pt-BR&region=br&key=' . rawurlencode($key), [], 15);
+    if (!is_array($response)) return null;
+    $result = $response['results'][0] ?? null;
+    $location = is_array($result) ? ($result['geometry']['location'] ?? null) : null;
+    $save = $pdo->prepare("INSERT INTO geocode_cache(account_id,address_hash,address_text,lat,lng,provider,confidence,status) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE address_text=VALUES(address_text),lat=VALUES(lat),lng=VALUES(lng),provider=VALUES(provider),confidence=VALUES(confidence),status=VALUES(status)");
+    if (!is_array($location) || !is_numeric($location['lat'] ?? null) || !is_numeric($location['lng'] ?? null)) {
+        $save->execute([$accountId,$hash,$address,null,null,'google_geocoding',null,'not_found']);
         return null;
     }
-    $coords = !empty($data[0]['lat']) && !empty($data[0]['lon']) ? ['lat'=>(float)$data[0]['lat'],'lng'=>(float)$data[0]['lon']] : null;
-    $save = $pdo->prepare("INSERT INTO geocode_cache(account_id,address_hash,address_text,lat,lng,provider,status) VALUES(?,?,?,?,?,?,?)");
-    $save->execute([$accountId,$hash,$address,$coords['lat']??null,$coords['lng']??null,$provider,$coords?'found':'not_found']);
+    $locationType=(string)($result['geometry']['location_type'] ?? ''); $partial=!empty($result['partial_match']); $exact=!$partial&&in_array($locationType,['ROOFTOP','RANGE_INTERPOLATED'],true); $confidence=$exact?100:55;
+    $coords=['lat'=>(float)$location['lat'],'lng'=>(float)$location['lng'],'precision'=>$exact?'exact':'approximate','provider'=>'google_geocoding','formatted_address'=>(string)($result['formatted_address'] ?? ''),'location_type'=>$locationType,'partial_match'=>$partial];
+    $save->execute([$accountId,$hash,$address,$coords['lat'],$coords['lng'],'google_geocoding',$confidence,'found']);
     return $coords;
+}
+
+function routerGeocode(int $accountId, string $address): ?array
+{
+    $result = routerGeocodeDetails($accountId, $address);
+    return $result && $result['precision'] === 'exact' ? ['lat'=>$result['lat'], 'lng'=>$result['lng']] : null;
 }
 
 function routerHaversine(float $lat1,float $lng1,float $lat2,float $lng2): float

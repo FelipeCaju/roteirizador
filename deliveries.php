@@ -4,7 +4,14 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/view.php';
 $user = routerRequireAuth();
 
-$stmt = routerDb()->prepare("SELECT * FROM deliveries WHERE account_id = ? AND status <> 'cancelled' ORDER BY id DESC LIMIT 100");
+$filter = (string) ($_GET['filter'] ?? 'all');
+$filters = [
+    'all' => ['label' => 'Todas', 'where' => "status <> 'cancelled'"],
+    'available' => ['label' => 'Disponíveis', 'where' => "status = 'ready'"],
+    'in_route' => ['label' => 'Em rota', 'where' => "status IN ('routed','in_progress')"],
+];
+if (!isset($filters[$filter])) $filter = 'all';
+$stmt = routerDb()->prepare('SELECT * FROM deliveries WHERE account_id = ? AND ' . $filters[$filter]['where'] . ' ORDER BY id DESC LIMIT 100');
 $stmt->execute([(int) $user['account_id']]);
 $deliveries = $stmt->fetchAll();
 
@@ -17,8 +24,13 @@ routerPageStart('Entregas', $user);
 <?php if (isset($_GET['released'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Entrega disponibilizada','Ela já pode ser selecionada em uma nova rota.'));</script><?php endif; ?>
 <?php if (isset($_GET['release_error'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('error','Não foi possível disponibilizar','Somente entregas marcadas como não entregues podem voltar para a fila.'));</script><?php endif; ?>
 <?php if (isset($_GET['xml_imported'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','XML importado','<?= (int)$_GET['xml_imported'] ?> entrega(s) foram adicionadas sem duplicação.'));</script><?php endif; ?>
+<nav class="filter-tabs" aria-label="Filtrar entregas">
+<?php foreach ($filters as $key => $definition): ?>
+  <a class="<?= $filter === $key ? 'active' : '' ?>" href="<?= routerEscape(routerUrl('deliveries.php' . ($key === 'all' ? '' : '?filter=' . $key))) ?>"><?= routerEscape($definition['label']) ?></a>
+<?php endforeach; ?>
+</nav>
 <?php if (!$deliveries): ?>
-<section class="empty-state"><div class="map-icon">⌖</div><h2>Nenhuma entrega cadastrada</h2><p>Cadastre o primeiro endereço para começar uma rota.</p></section>
+<section class="empty-state"><div class="map-icon">⌖</div><h2>Nenhuma entrega <?= $filter === 'all' ? 'cadastrada' : strtolower($filters[$filter]['label']) ?></h2><p><?= $filter === 'all' ? 'Cadastre o primeiro endereço para começar uma rota.' : 'Altere o filtro para consultar as demais entregas.' ?></p></section>
 <?php else: ?>
 <section class="delivery-list">
 <?php foreach ($deliveries as $delivery): ?>

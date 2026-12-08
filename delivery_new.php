@@ -7,26 +7,30 @@ require_once __DIR__ . '/includes/billing.php';
 $user = routerRequireAuth();
 routerRequireRole($user, ['platform_admin', 'manager', 'autonomous']);
 
-$deliveryId=(int)($_GET['edit']??0);$editing=null;if($deliveryId){$editStmt=routerDb()->prepare("SELECT * FROM deliveries WHERE id=? AND account_id=? AND status IN ('draft','ready','not_delivered') LIMIT 1");$editStmt->execute([$deliveryId,(int)$user['account_id']]);$editing=$editStmt->fetch()?:null;if(!$editing){http_response_code(404);exit('Entrega não disponível para edição.');}}
+$deliveryId=(int)($_GET['edit']??0);$returnRouteId=(int)($_POST['return_route']??$_GET['return_route']??0);$editing=null;$returnToRoute=false;if($deliveryId&&$returnRouteId>0){$returnCheck=routerDb()->prepare("SELECT 1 FROM route_job_deliveries rjd JOIN route_jobs rj ON rj.id=rjd.route_job_id LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rjd.route_job_id=? AND rjd.delivery_id=? AND rj.account_id=? AND rj.status<>'cancelled' AND (r.id IS NULL OR r.status='planned') LIMIT 1");$returnCheck->execute([$returnRouteId,$deliveryId,(int)$user['account_id']]);$returnToRoute=(bool)$returnCheck->fetchColumn();if(!$returnToRoute)$returnRouteId=0;}if($deliveryId){$allowedStatuses=$returnToRoute?"('draft','ready','not_delivered','routed')":"('draft','ready','not_delivered')";$editStmt=routerDb()->prepare("SELECT * FROM deliveries WHERE id=? AND account_id=? AND status IN $allowedStatuses LIMIT 1");$editStmt->execute([$deliveryId,(int)$user['account_id']]);$editing=$editStmt->fetch()?:null;if(!$editing){http_response_code(404);exit('Entrega não disponível para edição.');}}
 [$form] = routerDeliveryInput($editing?:[]);
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     routerVerifyCsrf();
     [$form, $errors] = routerDeliveryInput($_POST);
     if (!$errors) {
-        if($editing){$stmt=routerDb()->prepare("UPDATE deliveries SET recipient_name=?,recipient_phone=?,postal_code=?,street=?,number=?,complement=?,district=?,city=?,state=?,address_text=?,reference_note=?,lat=NULL,lng=NULL,geocode_status='pending' WHERE id=? AND account_id=?");$stmt->execute([$form['recipient_name']?:null,$form['recipient_phone']?:null,$form['postal_code'],$form['street'],$form['number'],$form['complement']?:null,$form['district']?:null,$form['city'],$form['state'],$form['address_text'],$form['reference_note']?:null,$deliveryId,(int)$user['account_id']]);header('Location: '.routerUrl('deliveries.php?updated=1'));exit;}
+        $lat=filter_var(str_replace(',','.',(string)($_POST['lat']??'')),FILTER_VALIDATE_FLOAT);$lng=filter_var(str_replace(',','.',(string)($_POST['lng']??'')),FILTER_VALIDATE_FLOAT);$locationStatus=(string)($_POST['location_status']??'pending');$hasLocation=$lat!==false&&$lng!==false&&$lat>=-90&&$lat<=90&&$lng>=-180&&$lng<=180;$confirmedLocation=$hasLocation&&in_array($locationStatus,['found','manual'],true);
+        if($locationStatus==='manual'&&!$hasLocation)$errors[]='Posicione o pino no mapa antes de salvar a localização manual.';
+        if (!$errors && $editing){$stmt=routerDb()->prepare("UPDATE deliveries SET recipient_name=?,recipient_phone=?,postal_code=?,street=?,number=?,complement=?,district=?,city=?,state=?,address_text=?,reference_note=?,lat=?,lng=?,geocode_status=? WHERE id=? AND account_id=?");$stmt->execute([$form['recipient_name']?:null,$form['recipient_phone']?:null,$form['postal_code'],$form['street'],$form['number'],$form['complement']?:null,$form['district']?:null,$form['city'],$form['state'],$form['address_text'],$form['reference_note']?:null,$confirmedLocation?$lat:null,$confirmedLocation?$lng:null,$confirmedLocation?($locationStatus==='manual'?'manual':'found'):'pending',$deliveryId,(int)$user['account_id']]);header('Location: '.($returnToRoute?routerUrl('route_new.php?edit='.$returnRouteId.'&delivery_updated=1'):routerUrl('deliveries.php?updated=1')));exit;}
+        if ($errors) { /* mantém o formulário aberto com a mensagem de validação */ }
+        else {
         routerBillingAssertCapacity((int)$user['account_id'],'delivery');
         $stmt = routerDb()->prepare(
             "INSERT INTO deliveries
              (account_id, source, recipient_name, recipient_phone, postal_code, street, number,
-              complement, district, city, state, address_text, reference_note, geocode_status, status, created_by)
-             VALUES (?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'ready', ?)"
+              complement, district, city, state, address_text, reference_note, lat, lng, geocode_status, status, created_by)
+             VALUES (?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?)"
         );
         $stmt->execute([
             (int) $user['account_id'], $form['recipient_name'] ?: null, $form['recipient_phone'] ?: null,
             $form['postal_code'], $form['street'], $form['number'], $form['complement'] ?: null,
             $form['district'] ?: null, $form['city'], $form['state'], $form['address_text'],
-            $form['reference_note'] ?: null, (int) $user['id'],
+            $form['reference_note'] ?: null, $confirmedLocation?$lat:null, $confirmedLocation?$lng:null, $confirmedLocation?($locationStatus==='manual'?'manual':'found'):'pending', (int) $user['id'],
         ]);
         $next = (string) ($_POST['next_action'] ?? 'list');
         if ($next === 'add_another') {
@@ -37,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . routerUrl('deliveries.php?created=1'));
         }
         exit;
+        }
     }
 }
 
@@ -47,6 +52,7 @@ routerPageStart($editing?'Editar entrega':'Cadastrar entrega', $user);
 <?php if ($errors): ?><div class="alert"><strong>Revise os dados:</strong><ul><?php foreach ($errors as $error): ?><li><?= routerEscape($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 <form class="panel form-grid" method="post">
   <input type="hidden" name="csrf_token" value="<?= routerEscape(routerCsrfToken()) ?>">
+  <?php if($returnToRoute): ?><input type="hidden" name="return_route" value="<?= $returnRouteId ?>"><?php endif; ?>
   <h2 class="form-section">Destinatário</h2>
   <label>Nome <span>opcional</span><input name="recipient_name" value="<?= routerEscape($form['recipient_name']) ?>"></label>
   <label>Celular para notificações <span>opcional</span><input name="recipient_phone" inputmode="numeric" data-numeric maxlength="15" pattern="[0-9]{10,15}" placeholder="19999999999" value="<?= routerEscape($form['recipient_phone']) ?>"></label>
@@ -58,10 +64,22 @@ routerPageStart($editing?'Editar entrega':'Cadastrar entrega', $user);
   <label>Bairro <span>opcional</span><input name="district" value="<?= routerEscape($form['district']) ?>"></label>
   <label>Cidade<input name="city" required value="<?= routerEscape($form['city']) ?>"></label>
   <label>UF<input name="state" required maxlength="2" value="<?= routerEscape($form['state']) ?>"></label>
+  <h2 class="form-section">Localização no mapa</h2>
+  <div class="full location-confirmation">
+    <p id="location-help">Preencha o endereço e use <strong>Localizar no mapa</strong>. Se houver dúvida, arraste o pino até o imóvel antes de salvar.</p>
+    <button id="lookup-location" class="button ghost" type="button"><i class="fa-solid fa-location-crosshairs"></i> Localizar no mapa</button>
+    <div id="delivery-location-map" hidden></div>
+    <input type="hidden" id="delivery-lat" name="lat" value="<?= routerEscape((string)($editing['lat']??'')) ?>">
+    <input type="hidden" id="delivery-lng" name="lng" value="<?= routerEscape((string)($editing['lng']??'')) ?>">
+    <input type="hidden" id="location-status" name="location_status" value="<?= ($editing['geocode_status']??'') === 'manual' ? 'manual' : 'pending' ?>">
+  </div>
   <label class="full">Referência ou observação <span>opcional</span><textarea name="reference_note" rows="3"><?= routerEscape($form['reference_note']) ?></textarea></label>
   <div class="form-actions full multi-actions"><a class="button ghost" href="<?= routerEscape(routerUrl('deliveries.php')) ?>">Cancelar</a><button class="button secondary-action" type="submit" name="next_action" value="add_another"><i class="fa-solid fa-plus"></i> Salvar e adicionar outra</button><button type="submit" name="next_action" value="route"><i class="fa-solid fa-route"></i> Salvar e montar rota</button></div>
 </form>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 document.getElementById('lookup-cep').addEventListener('click',async function(){const button=this,cep=document.getElementById('postal_code').value.replace(/\D/g,'');if(cep.length!==8){return Swal.fire({icon:'warning',title:'CEP incompleto',text:'Informe os 8 números do CEP.'});}button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>';try{const response=await fetch('<?= routerEscape(routerUrl('api/v1/cep.php')) ?>?cep='+cep);const json=await response.json();if(!json.ok)throw new Error(json.error?.message||'CEP não encontrado.');const d=json.data;document.querySelector('[name="street"]').value=d.street||'';document.querySelector('[name="district"]').value=d.district||'';document.querySelector('[name="city"]').value=d.city||'';document.querySelector('[name="state"]').value=d.state||'';routerToast('success','Endereço localizado','Confira o número e o complemento.');}catch(error){Swal.fire({icon:'error',title:'Não foi possível consultar',text:error.message});}finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';}});
+let deliveryMap,deliveryMarker;const help=document.getElementById('location-help'),mapBox=document.getElementById('delivery-location-map'),latField=document.getElementById('delivery-lat'),lngField=document.getElementById('delivery-lng'),statusField=document.getElementById('location-status');function showMap(lat,lng){mapBox.hidden=false;if(!deliveryMap){deliveryMap=L.map('delivery-location-map').setView([lat,lng],17);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(deliveryMap);deliveryMarker=L.marker([lat,lng],{draggable:true}).addTo(deliveryMap);const manual=point=>{deliveryMarker.setLatLng(point);latField.value=point.lat.toFixed(7);lngField.value=point.lng.toFixed(7);statusField.value='manual';help.innerHTML='<strong>Localização ajustada manualmente.</strong> O pino será usado como ponto exato desta entrega.'};deliveryMarker.on('dragend',()=>manual(deliveryMarker.getLatLng()));deliveryMap.on('click',event=>manual(event.latlng));}else{deliveryMap.setView([lat,lng],17);deliveryMarker.setLatLng([lat,lng]);setTimeout(()=>deliveryMap.invalidateSize(),0);}latField.value=Number(lat).toFixed(7);lngField.value=Number(lng).toFixed(7);}['street','number','district','city','state','postal_code'].forEach(name=>document.querySelector('[name="'+name+'"]').addEventListener('input',()=>{if(statusField.value==='pending')return;latField.value='';lngField.value='';statusField.value='pending';mapBox.hidden=true;help.innerHTML='<strong>O endereço foi alterado.</strong> Localize-o novamente no mapa antes de salvar.';}));document.getElementById('lookup-location').addEventListener('click',async function(){const button=this,data=new FormData();['street','number','district','city','state','postal_code'].forEach(name=>data.append(name,document.querySelector('[name="'+name+'"]').value));data.append('csrf_token','<?= routerEscape(routerCsrfToken()) ?>');button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Localizando…';try{const response=await fetch('<?= routerEscape(routerUrl('api/v1/delivery_geocode.php')) ?>',{method:'POST',body:data});const json=await response.json();if(!json.ok)throw new Error(json.error?.message||'Endereço não localizado.');const point=json.data;showMap(point.latitude,point.longitude);statusField.value=point.precision==='exact'?'found':'pending';if(point.precision==='exact'){help.innerHTML='<strong>Endereço localizado com precisão.</strong> Confira o pino; se necessário, arraste-o até a entrada correta.';routerToast('success','Localização encontrada','Confira o pino antes de salvar.');}else{help.innerHTML='<strong>Não foi possível confirmar o número com precisão.</strong> Arraste o pino até o imóvel correto para salvar esta entrega.';Swal.fire({icon:'warning',title:'Confira a localização',text:'O endereço foi encontrado de forma aproximada. Posicione o pino no imóvel correto antes de salvar.'});}}catch(error){showMap(-22.4107,-47.5608);statusField.value='pending';help.innerHTML='<strong>Não conseguimos confirmar este endereço.</strong> Clique no mapa ou arraste o pino até o imóvel correto para salvar.';Swal.fire({icon:'warning',title:'Localização precisa de confirmação',text:error.message+' Posicione o pino manualmente no mapa.'});}finally{button.disabled=false;button.innerHTML='<i class="fa-solid fa-location-crosshairs"></i> Localizar no mapa';}});
 </script>
 <?php routerPageEnd(); ?>
