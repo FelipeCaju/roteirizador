@@ -156,15 +156,15 @@ function routerDecodePolyline(string $encoded): array
     return $coordinates;
 }
 
-function routerGoogleRoute(array $stops,array $origin,?array $destination): ?array
+function routerGoogleRoute(array $stops,array $origin,?array $destination,bool $optimize=true): ?array
 {
     $provider=strtolower((string)routerEnv('ROTEIRIZADOR_ROUTING_PROVIDER',routerEnv('ROUTING_PROVIDER','osrm')));
     $key=(string)routerEnv('GOOGLE_MAPS_API_KEY','');
     if($provider!=='google'||$key===''||!$stops)return null;
     $workingStops=$stops;$end=$destination;
-    if(!$end){$fallback=routerOptimizeSequence($stops,$origin,null);$workingStops=$fallback['stops'];$end=array_pop($workingStops);}
+    if(!$end){$workingStops=$optimize?routerOptimizeSequence($stops,$origin,null)['stops']:$stops;$end=array_pop($workingStops);}
     $point=static fn(array $p):array=>['location'=>['latLng'=>['latitude'=>(float)$p['lat'],'longitude'=>(float)$p['lng']]]];
-    $payload=['origin'=>$point($origin),'destination'=>$point($end),'intermediates'=>array_map($point,$workingStops),'travelMode'=>'DRIVE','routingPreference'=>'TRAFFIC_AWARE','departureTime'=>gmdate('c'),'polylineQuality'=>'HIGH_QUALITY','languageCode'=>'pt-BR','units'=>'METRIC','optimizeWaypointOrder'=>count($workingStops)>1];
+    $payload=['origin'=>$point($origin),'destination'=>$point($end),'intermediates'=>array_map($point,$workingStops),'travelMode'=>'DRIVE','routingPreference'=>'TRAFFIC_AWARE','departureTime'=>gmdate('c'),'polylineQuality'=>'HIGH_QUALITY','languageCode'=>'pt-BR','units'=>'METRIC','optimizeWaypointOrder'=>$optimize&&count($workingStops)>1];
     $fields='routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex,routes.legs.distanceMeters,routes.legs.duration';
     $data=routerHttpJsonPost('https://routes.googleapis.com/directions/v2:computeRoutes',$payload,['X-Goog-Api-Key: '.$key,'X-Goog-FieldMask: '.$fields],25);
     $route=$data['routes'][0]??null;if(!is_array($route)||empty($route['polyline']['encodedPolyline']))return null;
@@ -181,6 +181,17 @@ function routerCalculateRoute(array $stops,array $origin,?array $destination): a
     return routerGoogleRoute($stops,$origin,$destination)??routerOptimizeSequence($stops,$origin,$destination);
 }
 
+function routerCalculateRouteInOrder(array $stops,array $origin,?array $destination): array
+{
+    $google=routerGoogleRoute($stops,$origin,$destination,false);
+    if($google)return $google;
+    $points=array_merge([$origin],$stops);if($destination)$points[]=$destination;
+    $geometry=routerRouteGeometry($points);
+    $totalKm=$geometry['distance_km']??0;$totalMin=$geometry['duration_min']??0;
+    foreach($stops as $index=>&$stop){$stop['distance_from_prev_km']=0;$stop['duration_from_prev_min']=0;}unset($stop);
+    return ['engine'=>$geometry?'osrm_manual':'manual_order','stops'=>$stops,'distance_km'=>$totalKm,'duration_min'=>$totalMin,'geometry'=>$geometry['coordinates']??[],'geometry_provider'=>$geometry['provider']??null];
+}
+
 function routerRouteGeometry(array $points): ?array
 {
     if(count($points)<2)return null;$coords=implode(';',array_map(fn($p)=>$p['lng'].','.$p['lat'],$points));
@@ -191,7 +202,7 @@ function routerRouteGeometry(array $points): ?array
 
 function routerGoogleMapsUrl(array $origin,array $stops,?array $destination): string
 {
-    $location = static fn(array $point): string => trim((string) ($point['address'] ?? '')) ?: ((string) $point['lat'] . ',' . (string) $point['lng']);
+    $location = static fn(array $point): string => (string) $point['lat'] . ',' . (string) $point['lng'];
     $last=$destination?:$stops[count($stops)-1];
     $waypointStops=$destination?$stops:array_slice($stops,0,-1);
     $params=['api'=>'1','origin'=>$location($origin),'destination'=>$location($last),'travelmode'=>'driving'];

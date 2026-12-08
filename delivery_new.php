@@ -7,12 +7,14 @@ require_once __DIR__ . '/includes/billing.php';
 $user = routerRequireAuth();
 routerRequireRole($user, ['platform_admin', 'manager', 'autonomous']);
 
-[$form] = routerDeliveryInput([]);
+$deliveryId=(int)($_GET['edit']??0);$editing=null;if($deliveryId){$editStmt=routerDb()->prepare("SELECT * FROM deliveries WHERE id=? AND account_id=? AND status IN ('draft','ready','not_delivered') LIMIT 1");$editStmt->execute([$deliveryId,(int)$user['account_id']]);$editing=$editStmt->fetch()?:null;if(!$editing){http_response_code(404);exit('Entrega não disponível para edição.');}}
+[$form] = routerDeliveryInput($editing?:[]);
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     routerVerifyCsrf();
     [$form, $errors] = routerDeliveryInput($_POST);
     if (!$errors) {
+        if($editing){$stmt=routerDb()->prepare("UPDATE deliveries SET recipient_name=?,recipient_phone=?,postal_code=?,street=?,number=?,complement=?,district=?,city=?,state=?,address_text=?,reference_note=?,lat=NULL,lng=NULL,geocode_status='pending' WHERE id=? AND account_id=?");$stmt->execute([$form['recipient_name']?:null,$form['recipient_phone']?:null,$form['postal_code'],$form['street'],$form['number'],$form['complement']?:null,$form['district']?:null,$form['city'],$form['state'],$form['address_text'],$form['reference_note']?:null,$deliveryId,(int)$user['account_id']]);header('Location: '.routerUrl('deliveries.php?updated=1'));exit;}
         routerBillingAssertCapacity((int)$user['account_id'],'delivery');
         $stmt = routerDb()->prepare(
             "INSERT INTO deliveries
@@ -38,9 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-routerPageStart('Cadastrar entrega', $user);
+routerPageStart($editing?'Editar entrega':'Cadastrar entrega', $user);
 ?>
-<section class="page-heading"><div><p class="eyebrow">NOVA ENTREGA</p><h1>Cadastrar endereço</h1><p>O CEP é opcional; informe número, cidade e UF para localizar corretamente a parada.</p></div></section>
+<section class="page-heading"><div><p class="eyebrow"><?= $editing?'EDITAR ENTREGA':'NOVA ENTREGA' ?></p><h1><?= $editing?'Editar entrega #'.(int)$deliveryId:'Cadastrar endereço' ?></h1><p>O CEP é opcional; informe número, cidade e UF para localizar corretamente a parada.</p></div></section>
 <?php if(isset($_GET['created'])): ?><script>document.addEventListener('DOMContentLoaded',()=>routerToast('success','Entrega adicionada','Cadastre a próxima entrega do lote.'));</script><?php endif; ?>
 <?php if ($errors): ?><div class="alert"><strong>Revise os dados:</strong><ul><?php foreach ($errors as $error): ?><li><?= routerEscape($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 <form class="panel form-grid" method="post">
