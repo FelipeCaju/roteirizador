@@ -68,3 +68,14 @@ function routerUrl(string $path = ''): string
 {
     return rtrim(routerBasePath(), '/') . '/' . ltrim($path, '/');
 }
+
+function routerAbsoluteUrl(string $path = ''): string
+{
+    $configured = trim((string) routerEnv('APP_URL', ''));
+    if ($configured !== '' && filter_var($configured, FILTER_VALIDATE_URL)) {
+        return rtrim($configured, '/') . '/' . ltrim($path, '/');
+    }
+    $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    return $scheme . '://' . $host . routerUrl($path);
+}

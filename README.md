@@ -68,7 +68,7 @@ Falhas temporárias de WhatsApp são reagendadas com intervalo crescente e podem
 
 As notificações de WhatsApp aceitam Evolution API tradicional e Evolution GO, configuradas no próprio Roteirizador. Na API tradicional, informe `ROTEIRIZADOR_EVOLUTION_API_URL`, `ROTEIRIZADOR_EVOLUTION_API_KEY` e `ROTEIRIZADOR_EVOLUTION_INSTANCE`; na GO, informe a URL raiz e o token individual da instância como `ROTEIRIZADOR_EVOLUTION_API_KEY` (a instância é dispensada). O sistema identifica GO pela sonda somente de leitura `/server/ok` e então envia por `/send/text`; a API tradicional mantém `/message/sendText/{instância}`. Cada parada pode avisar o início do percurso, a entrega realizada ou a não realização com a justificativa registrada. As credenciais não devem ser compartilhadas com outro projeto.
 
-A API pública v1 é administrada em **Integrações API**. O contrato e exemplos estão em `Docs/api_roteirizador_v1.md`.
+A API pública v1 é administrada pelo login master em **API e integrações**. O contrato canônico está em `docs/integracao_api_multissistemas.md` e a especificação técnica em `openapi.yaml`.
 
 O acesso comercial usa planos separados para autônomos, adicional de empresas ClicaDelivery e consumidores da API. O administrador configura preço, duração, dias grátis, entregas/mês, rotas/mês e requisições/minuto em **Planos e convites**. Clientes novos de API e autônomos entram por link de convite; empresas já vinculadas escolhem o adicional dentro de **Plano**. Sem assinatura ou teste válido, a interface operacional e as chaves da API ficam bloqueadas.
 

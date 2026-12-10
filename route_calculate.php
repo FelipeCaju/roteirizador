@@ -6,7 +6,7 @@ require_once __DIR__.'/includes/optimizer.php';
 $user=routerRequireAuth();routerRequireRole($user,['platform_admin','manager','autonomous']);
 if($_SERVER['REQUEST_METHOD']!=='POST'){http_response_code(405);exit('Método não permitido.');}
 routerVerifyCsrf();$accountId=(int)$user['account_id'];$jobId=(int)($_POST['job_id']??0);
-$stmt=routerDb()->prepare("SELECT * FROM route_jobs WHERE id=? AND account_id=? AND status IN ('draft','failed','previewed') LIMIT 1");$stmt->execute([$jobId,$accountId]);$job=$stmt->fetch();
+$stmt=routerDb()->prepare("SELECT * FROM route_jobs WHERE id=? AND account_id=? AND created_by=? AND status IN ('draft','failed','previewed') LIMIT 1");$stmt->execute([$jobId,$accountId,(int)$user['id']]);$job=$stmt->fetch();
 if(!$job){http_response_code(404);exit('Lote não encontrado.');}
 $request=json_decode((string)($job['request_json']??''),true)?:[];
 $originAddress=(string)$job['origin_address'];

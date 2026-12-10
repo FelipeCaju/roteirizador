@@ -9,7 +9,7 @@ routerVerifyCsrf();
 $jobId=(int)($_POST['job_id']??0);$accountId=(int)$user['account_id'];$pdo=routerDb();$deliveryIds=[];
 try{
  $pdo->beginTransaction();
- $stmt=$pdo->prepare("SELECT rj.status job_status,r.id route_id,r.status route_status FROM route_jobs rj LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rj.id=? AND rj.account_id=? LIMIT 1 FOR UPDATE");$stmt->execute([$jobId,$accountId]);$job=$stmt->fetch();
+ $stmt=$pdo->prepare("SELECT rj.status job_status,r.id route_id,r.status route_status FROM route_jobs rj LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rj.id=? AND rj.account_id=? AND rj.created_by=? LIMIT 1 FOR UPDATE");$stmt->execute([$jobId,$accountId,(int)$user['id']]);$job=$stmt->fetch();
  if(!$job)throw new RuntimeException('Rota não encontrada.');
  if(in_array((string)($job['route_status']??''),['in_progress','completed','cancelled'],true)||$job['job_status']==='cancelled')throw new RuntimeException('Somente rotas que ainda não começaram podem ser canceladas.');
  $ids=$pdo->prepare('SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=? FOR UPDATE');$ids->execute([$jobId]);$deliveryIds=array_map('intval',array_column($ids->fetchAll(),'delivery_id'));

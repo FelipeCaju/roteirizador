@@ -10,8 +10,9 @@
 5. Dê permissão de escrita somente ao usuário PHP em `storage/evidence` e `storage/migration-backups`; mantenha `storage`, `config`, `database`, `includes` e `tools` bloqueados pelo `.htaccess`.
 6. Configure o cron do cPanel a cada minuto: `/usr/local/bin/php /home/USUARIO/public_html/roteirizador/cron/notifications_retry.php`.
 7. Após publicar, execute `tools/diagnose.php` pelo terminal do cPanel e verifique `https://seu-dominio/roteirizador/api/v1/health.php`.
-8. Caso integre ao ClicaDelivery, implemente no outro produto o receptor descrito em `docs/clicadelivery_webhook_contract.md`; não conceda acesso SQL entre os produtos.
+8. Caso integre a outro produto, siga o contrato canônico em `docs/integracao_api_multissistemas.md`; não conceda acesso SQL entre os produtos.
 9. Para rastreamento, publique também `manifest.webmanifest`, `service-worker.js` e `assets/location-tracking.js`; o site precisa usar HTTPS para o navegador permitir PWA e geolocalização.
+10. Para uma base nova, também está disponível o arquivo único `database/roteirizador_cpanel_instalacao_20261124.sql`, que reúne o schema e todas as migrations na ordem correta.
 
 ## Infraestrutura
 

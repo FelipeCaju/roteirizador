@@ -32,6 +32,22 @@ function routerEvolutionIsGo(string $base,string $key): bool
     return $code>=200&&$code<300;
 }
 
+/** Verifica acesso à Evolution sem enviar mensagens ou expor credenciais. */
+function routerEvolutionProbe(): array
+{
+    $base=routerEvolutionBaseUrl((string)(routerSystemSettingValue('evolution_api_url')?:routerEnv('ROTEIRIZADOR_EVOLUTION_API_URL','')));
+    $key=(string)(routerSystemSettingValue('evolution_api_key')?:routerEnv('ROTEIRIZADOR_EVOLUTION_API_KEY',''));
+    if($base===''||$key==='')return ['ok'=>false,'http_code'=>0,'error'=>'Configure a URL e uma chave da Evolution antes de testar.'];
+    if(!function_exists('curl_init'))return ['ok'=>false,'http_code'=>0,'error'=>'Extensão cURL indisponível para a Evolution API.'];
+    $curl=curl_init($base.'/server/ok');
+    if($curl===false)return ['ok'=>false,'http_code'=>0,'error'=>'Não foi possível iniciar o teste de conexão.'];
+    curl_setopt_array($curl,[CURLOPT_HTTPHEADER=>['Accept: application/json','apikey: '.$key],CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>10]);
+    curl_exec($curl);$error=curl_error($curl);$code=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+    if($error!=='')return ['ok'=>false,'http_code'=>0,'error'=>'Não foi possível conectar à Evolution API.'];
+    if($code<200||$code>=300)return ['ok'=>false,'http_code'=>$code,'error'=>'A Evolution API respondeu, mas não aceitou a verificação de conexão.'];
+    return ['ok'=>true,'http_code'=>$code,'error'=>''];
+}
+
 function routerEvolutionSendText(string $phone,string $message): array
 {
     $base=routerEvolutionBaseUrl((string)(routerSystemSettingValue('evolution_api_url')?:routerEnv('ROTEIRIZADOR_EVOLUTION_API_URL','')));$key=(string)(routerSystemSettingValue('evolution_api_key')?:routerEnv('ROTEIRIZADOR_EVOLUTION_API_KEY',''));$instance=trim((string)(routerSystemSettingValue('evolution_instance')?:routerEnv('ROTEIRIZADOR_EVOLUTION_INSTANCE','')));

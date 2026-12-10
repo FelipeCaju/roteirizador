@@ -13,7 +13,7 @@ SetEnvIfNoCase Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
     RewriteEngine On
     RewriteRule ^(config|includes|database|tools)/ - [F,L]
     RewriteRule ^storage/ - [F,L]
-    RewriteRule ^api/v1/route-plans/preview/?$ api/v1/route_preview.php [L,QSA]
+    RewriteRule ^api/v1/route-plans/preview/?$ api/v1/route_preview_external.php [L,QSA]
     RewriteRule ^api/v1/route-plans/confirm/?$ api/v1/route_confirm.php [L,QSA]
     RewriteRule ^api/v1/routes/active/?$ api/v1/active_routes.php [L,QSA]
     RewriteRule ^api/v1/map-state/?$ api/v1/map_state.php [L,QSA]

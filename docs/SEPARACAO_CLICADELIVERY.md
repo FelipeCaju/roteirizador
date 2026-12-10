@@ -11,6 +11,10 @@ ClicaDelivery <-- webhooks HMAC -- Roteirizador
 
 Cada produto possui repositório, banco, usuário SQL, `.env`, versão, storage, logs, cron, backup e deploy próprios.
 
+## Contrato de integração
+
+O ClicaDelivery é consumidor do contrato canônico definido em [API e integrações do Roteirizador](integracao_api_multissistemas.md). Este documento não redefine rotas, payloads, credenciais ou regras de API.
+
 ## Checklist mestre
 
 ### Projeto e configuração
@@ -92,6 +96,13 @@ Cada produto possui repositório, banco, usuário SQL, `.env`, versão, storage,
 - Webhooks devem ser verificáveis, idempotentes e repetíveis.
 
 ## Diário
+
+### 09/12/2026 — acompanhamento público independente
+
+- Criada a migration aditiva `20261209_007_route_tracking_links.sql` para links públicos de acompanhamento de rotas.
+- O token é aleatório e armazenado somente como hash; ele não é API key e não cria conexão com o ClicaDelivery.
+- O acompanhamento exibe andamento e localização recente somente enquanto a rota estiver planejada ou em execução. Rotas concluídas ou canceladas deixam de ser acessíveis pelo link.
+- A devolução futura do link ao ClicaDelivery ou a outro consumidor será feita pela API HTTP e, para atualizações, por webhooks assinados.
 
 ### 29/09/2026 — preparação da extração
 
