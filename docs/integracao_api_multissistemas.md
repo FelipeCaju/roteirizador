@@ -57,6 +57,14 @@ Sistema externo
 
 Toda escrita deve usar Idempotency-Key para impedir duplicação em reenvios.
 
+## Origem e operação logística
+
+Uma credencial identifica a **conta de origem**. Quando essa conta executa as próprias entregas, ela não precisa informar conexão adicional. Quando ela envia pedidos para outra empresa ou para um autônomo, o administrador cria uma conexão ativa entre a origem e a **conta operacional**.
+
+O consumidor informa `integration_connection_id` em `POST /deliveries.php`, `POST /route-plans/preview` e `POST /route-plans/confirm-external`. O identificador não é um `account_id`: o servidor valida que a conexão pertence à conta autenticada e decide internamente a conta operacional. Assim, um consumidor nunca pode escolher livremente a fila de outro operador.
+
+Cada entrega registra a origem, a credencial e a conexão usada. O identificador externo é único dentro da credencial de origem, permitindo que parceiros diferentes usem a mesma numeração de pedido sem colisão.
+
 ## Estado encontrado
 
 Já existem:

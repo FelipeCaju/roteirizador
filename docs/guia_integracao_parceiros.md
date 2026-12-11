@@ -1,0 +1,100 @@
+# Guia de integração — Roteirizador API
+
+Este guia é destinado à equipe técnica de qualquer sistema que envia pedidos para o Roteirizador. A integração é HTTP/JSON; não use acesso ao banco, arquivos, sessões ou credenciais de outro produto.
+
+## 1. Informações que o parceiro recebe
+
+O administrador do Roteirizador fornece, por canal seguro:
+
+- URL base da API;
+- API key da conta de origem;
+- `integration_connection_id`, somente quando as entregas forem executadas por outra conta operacional;
+- limites de requisição e ambiente (homologação ou produção).
+
+Guarde a API key exclusivamente no backend. Nunca envie a chave para navegador, aplicativo móvel, logs ou tickets.
+
+## 2. Cabeçalhos
+
+Toda chamada autenticada usa:
+
+```http
+Authorization: Bearer rtr_SUA_CHAVE
+Content-Type: application/json
+Idempotency-Key: identificador-estavel-da-operacao
+```
+
+Uma `Idempotency-Key` deve ser reutilizada apenas ao repetir exatamente a mesma operação.
+
+## 3. Escolha da operação
+
+Se o sistema envia entregas para a própria conta operacional, não informe `integration_connection_id`.
+
+Se envia entregas para empresa ou entregador autônomo parceiro, informe a conexão autorizada em todas as etapas do fluxo. Nunca envie `account_id` do operador: o Roteirizador determina o destino pela conexão.
+
+## 4. Enviar uma entrega
+
+```http
+POST /api/v1/deliveries.php
+```
+
+```json
+{
+  "integration_connection_id": 12,
+  "external_id": "order-1001",
+  "recipient_name": "Maria Silva",
+  "recipient_phone": "19999999999",
+  "postal_code": "13500000",
+  "street": "Rua Exemplo",
+  "number": "100",
+  "city": "Rio Claro",
+  "state": "SP"
+}
+```
+
+`external_id` é o identificador estável do pedido no sistema parceiro. Ele pode ser atualizado enquanto a entrega estiver disponível; entregas já roteirizadas ou concluídas não podem ser sobrescritas.
+
+## 5. Solicitar prévia
+
+```http
+POST /api/v1/route-plans/preview
+```
+
+```json
+{
+  "integration_connection_id": 12,
+  "external_reference": "route-batch-20261211-1",
+  "courier_external_id": "courier-18",
+  "delivery_external_ids": ["order-1001", "order-1002"],
+  "origin": {"label": "Loja", "address": "Rua A, 10, Rio Claro - SP"},
+  "destination": {"mode": "return_to_origin"},
+  "scheduled_for": "2026-12-12"
+}
+```
+
+A resposta retorna `route_job_id`, a sequência calculada, distância, duração e geometria.
+
+## 6. Confirmar a rota
+
+Para uma conexão entre contas:
+
+```http
+POST /api/v1/route-plans/confirm-external
+```
+
+```json
+{"integration_connection_id":12,"route_job_id":345}
+```
+
+Para a própria conta operacional, use `POST /api/v1/route-plans/confirm` com `route_job_id`.
+
+## 7. Consultar resultado
+
+Use `GET /api/v1/route.php?external_route_id=...` para rota, paradas e status. A especificação completa está em `openapi.yaml`.
+
+## 8. Segurança e suporte
+
+- Trate HTTP 401/403 como problema de credencial ou conexão autorizada.
+- Trate HTTP 409 como conflito de estado ou idempotência.
+- Respeite `Retry-After` em HTTP 429.
+- Registre `X-Request-Id` em falhas 5xx para suporte.
+- Webhooks genéricos ainda estão em evolução; até sua ativação, consulte o status pela API.

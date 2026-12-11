@@ -115,6 +115,17 @@ paths:
         '201': {description: Rota confirmada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/ValidationError'}
+  /route-plans/confirm-external:
+    post:
+      tags: [Routes]
+      summary: Confirma uma prévia criada para uma conta operacional conectada
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [route_job_id, integration_connection_id], properties: {route_job_id: {type: integer}, integration_connection_id: {type: integer}}}}}
+      responses:
+        '201': {description: Rota confirmada}
+        '403': {description: Conexão inativa ou não pertencente à conta autenticada}
   /route.php:
     get:
       tags: [Routes]
