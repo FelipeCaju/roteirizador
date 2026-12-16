@@ -239,6 +239,7 @@ components:
       required: [external_id, postal_code, street, number, city, state]
       properties:
         external_id: {type: string, maxLength: 100, examples: [pedido-100]}
+        source_label: {type: [string, 'null'], maxLength: 160, description: Nome legível da loja, filial ou origem do pedido. É exibido no card da entrega; use um identificador estável apenas quando ele também for legível.}
         recipient_name: {type: [string, 'null'], maxLength: 160}
         recipient_phone: {type: [string, 'null'], description: Telefone com DDD; prefira apenas algarismos}
         postal_code: {type: string, pattern: '^\d{8}$', examples: ['13500000']}

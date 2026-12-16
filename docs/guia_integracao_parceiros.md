@@ -43,6 +43,7 @@ POST /api/v1/deliveries.php
 {
   "integration_connection_id": 12,
   "external_id": "order-1001",
+  "source_label": "Bar do Lau",
   "recipient_name": "Maria Silva",
   "recipient_phone": "19999999999",
   "postal_code": "13500000",
@@ -53,7 +54,7 @@ POST /api/v1/deliveries.php
 }
 ```
 
-`external_id` é o identificador estável do pedido no sistema parceiro. Ele pode ser atualizado enquanto a entrega estiver disponível; entregas já roteirizadas ou concluídas não podem ser sobrescritas.
+`external_id` é o identificador estável do pedido no sistema parceiro. `source_label` é o nome legível da loja, filial ou origem comercial do pedido, exibido no card da entrega. Ele pode ser atualizado enquanto a entrega estiver disponível; entregas já roteirizadas ou concluídas não podem ser sobrescritas.
 
 ## Roteirização e retorno de eventos
 
