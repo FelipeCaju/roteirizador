@@ -69,6 +69,8 @@ POST /api/v1/webhooks/subscription
 
 O Roteirizador envia somente entregas criadas por aquela API key, com `X-Router-Event-Id`, `X-Router-Timestamp` e `X-Router-Signature: sha256=<HMAC do timestamp.corpo>`. Eventos: `delivery.route_started` (inclui `tracking_url` individual), `delivery.en_route`, `delivery.delivered` e `delivery.not_delivered`.
 
+O administrador do Roteirizador deve agendar `php tools/dispatch_webhooks.php` a cada minuto no servidor. As falhas são reenviadas após 1, 5, 15, 60 e 240 minutos; após seis tentativas, ficam registradas como falha para auditoria.
+
 ## 5. Fluxos avançados
 
 ```http
