@@ -14,6 +14,6 @@ try {
     if ($street==='' || $number==='' || $city==='' || !preg_match('/^[A-Z]{2}$/',$state)) { http_response_code(422); echo json_encode(['ok'=>false,'error'=>['message'=>'Preencha logradouro, número, cidade e UF antes de localizar.']],JSON_UNESCAPED_UNICODE); exit; }
     $address=implode(', ',array_filter([$street.', '.$number,$district,$city.' - '.$state,$postal!==''?'CEP '.$postal:'']));
     $point=routerGeocodeDetails((int)$user['account_id'],$address);
-    if (!$point) { http_response_code(422); echo json_encode(['ok'=>false,'error'=>['message'=>'Não foi possível confirmar esse endereço automaticamente. Posicione o pino no mapa.']],JSON_UNESCAPED_UNICODE); exit; }
+    if (!$point || !isset($point['lat'], $point['lng'])) { http_response_code(422); echo json_encode(['ok'=>false,'error'=>['message'=>'Não foi possível confirmar esse endereço automaticamente. Posicione o pino no mapa.']],JSON_UNESCAPED_UNICODE); exit; }
     echo json_encode(['ok'=>true,'data'=>['latitude'=>$point['lat'],'longitude'=>$point['lng'],'precision'=>$point['precision'],'formatted_address'=>$point['formatted_address']??'']],JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) { http_response_code(400); echo json_encode(['ok'=>false,'error'=>['message'=>'Não foi possível localizar agora.']],JSON_UNESCAPED_UNICODE); }

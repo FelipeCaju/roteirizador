@@ -67,13 +67,13 @@ POST /api/v1/route-plans/preview
   "external_reference": "route-batch-20261211-1",
   "courier_external_id": "courier-18",
   "delivery_external_ids": ["order-1001", "order-1002"],
-  "origin": {"label": "Loja", "address": "Rua A, 10, Rio Claro - SP"},
+  "origin": {"label": "Loja", "address": "Rua A, 10, Rio Claro - SP", "lat": -22.411, "lng": -47.561},
   "destination": {"mode": "return_to_origin"},
   "scheduled_for": "2026-12-12"
 }
 ```
 
-A resposta retorna `route_job_id`, a sequência calculada, distância, duração e geometria.
+A resposta retorna `route_job_id`, a sequência calculada, distância, duração e geometria. Em `origin`, `lat` e `lng` são opcionais, mas devem ser enviados juntos quando o parceiro já possuir coordenadas confiáveis; eles têm prioridade sobre a geocodificação do endereço. Sem coordenadas, o Roteirizador geocodifica o endereço e, em caso de falha, responde `geocode_failed` com o motivo seguro por item (`not_found`, `insufficient_precision`, `provider_not_configured` ou `provider_unavailable_or_rejected`).
 
 ## 6. Confirmar a rota
 

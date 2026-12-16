@@ -127,6 +127,8 @@ O painel deve permitir:
 
 Para aplicativos externos, preferir `delivery_external_ids` em vez de IDs internos do Roteirizador. A prévia resolve esses IDs somente dentro da conta autenticada.
 
+Para a origem, o consumidor sempre envia o endereço legível e pode incluir `lat` e `lng` confiáveis. Quando o par é informado e está dentro dos limites geográficos válidos, ele tem prioridade e a prévia não depende da precisão retornada pelo geocodificador. Quando a geocodificação for necessária, uma falha retorna detalhes seguros por item: motivo, provedor, precisão, `location_type` e `partial_match` quando existirem; a resposta não expõe chaves, dados internos ou conteúdo bruto do provedor.
+
 ## Contrato canônico do Roteirizador
 
 O Roteirizador define o contrato; ClicaDelivery, ERP e demais consumidores devem adaptar somente seus clientes HTTP a ele.

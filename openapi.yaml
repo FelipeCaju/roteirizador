@@ -263,7 +263,12 @@ components:
     Point:
       type: object
       required: [address]
-      properties: {label: {type: string}, address: {type: string}}
+      description: Para origin, lat e lng opcionais têm prioridade quando ambos são válidos. Use coordenadas confiáveis já conhecidas para não depender da classificação do geocodificador.
+      properties:
+        label: {type: string}
+        address: {type: string}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lng: {type: number, minimum: -180, maximum: 180}
     LocationInput:
       type: object
       required: [lat, lng]

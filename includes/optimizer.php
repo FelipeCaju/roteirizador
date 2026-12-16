@@ -69,7 +69,7 @@ function routerOsrmJson(string $path, int $timeout = 15): ?array
 function routerGeocodeDetails(int $accountId, string $address): ?array
 {
     $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', trim($address)) ?? trim($address));
-    if ($normalized === '') return null;
+    if ($normalized === '') return ['reason' => 'invalid_address'];
     $hash = hash('sha256', $normalized);
     $pdo = routerDb();
     $stmt = $pdo->prepare("SELECT lat,lng,provider,confidence,status FROM geocode_cache WHERE account_id=? AND address_hash=? LIMIT 1");
@@ -78,21 +78,22 @@ function routerGeocodeDetails(int $accountId, string $address): ?array
     // CEP identifica uma região, não a porta do imóvel. Resultados antigos de Photon
     // ou BrasilAPI são ignorados para que nunca sejam usados como parada exata.
     if ($cached && $cached['status'] === 'found' && $cached['provider'] === 'google_geocoding') {
-        return ['lat'=>(float)$cached['lat'],'lng'=>(float)$cached['lng'],'precision'=>(float)($cached['confidence'] ?? 0)>=90?'exact':'approximate','provider'=>'google_geocoding','cached'=>true];
+        $precision = (float) ($cached['confidence'] ?? 0) >= 90 ? 'exact' : 'approximate';
+        return ['lat'=>(float)$cached['lat'],'lng'=>(float)$cached['lng'],'precision'=>$precision,'provider'=>'google_geocoding','cached'=>true,'reason'=>$precision === 'exact' ? null : 'insufficient_precision'];
     }
     $key = trim((string) routerEnv('GOOGLE_MAPS_API_KEY', ''));
-    if ($key === '') return null;
+    if ($key === '') return ['reason' => 'provider_not_configured', 'provider' => 'google_geocoding'];
     $response = routerHttpJson('https://maps.googleapis.com/maps/api/geocode/json?address=' . rawurlencode($address . ', Brasil') . '&language=pt-BR&region=br&key=' . rawurlencode($key), [], 15);
-    if (!is_array($response)) return null;
+    if (!is_array($response)) return ['reason' => 'provider_unavailable_or_rejected', 'provider' => 'google_geocoding'];
     $result = $response['results'][0] ?? null;
     $location = is_array($result) ? ($result['geometry']['location'] ?? null) : null;
     $save = $pdo->prepare("INSERT INTO geocode_cache(account_id,address_hash,address_text,lat,lng,provider,confidence,status) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE address_text=VALUES(address_text),lat=VALUES(lat),lng=VALUES(lng),provider=VALUES(provider),confidence=VALUES(confidence),status=VALUES(status)");
     if (!is_array($location) || !is_numeric($location['lat'] ?? null) || !is_numeric($location['lng'] ?? null)) {
         $save->execute([$accountId,$hash,$address,null,null,'google_geocoding',null,'not_found']);
-        return null;
+        return ['reason' => 'not_found', 'provider' => 'google_geocoding'];
     }
     $locationType=(string)($result['geometry']['location_type'] ?? ''); $partial=!empty($result['partial_match']); $exact=!$partial&&in_array($locationType,['ROOFTOP','RANGE_INTERPOLATED'],true); $confidence=$exact?100:55;
-    $coords=['lat'=>(float)$location['lat'],'lng'=>(float)$location['lng'],'precision'=>$exact?'exact':'approximate','provider'=>'google_geocoding','formatted_address'=>(string)($result['formatted_address'] ?? ''),'location_type'=>$locationType,'partial_match'=>$partial];
+    $coords=['lat'=>(float)$location['lat'],'lng'=>(float)$location['lng'],'precision'=>$exact?'exact':'approximate','provider'=>'google_geocoding','formatted_address'=>(string)($result['formatted_address'] ?? ''),'location_type'=>$locationType,'partial_match'=>$partial,'reason'=>$exact?null:'insufficient_precision'];
     $save->execute([$accountId,$hash,$address,$coords['lat'],$coords['lng'],'google_geocoding',$confidence,'found']);
     return $coords;
 }
@@ -100,7 +101,18 @@ function routerGeocodeDetails(int $accountId, string $address): ?array
 function routerGeocode(int $accountId, string $address): ?array
 {
     $result = routerGeocodeDetails($accountId, $address);
-    return $result && $result['precision'] === 'exact' ? ['lat'=>$result['lat'], 'lng'=>$result['lng']] : null;
+    return $result && ($result['precision'] ?? null) === 'exact' ? ['lat'=>$result['lat'], 'lng'=>$result['lng']] : null;
+}
+
+/** Retorna somente informações seguras para o consumidor corrigir a entrada. */
+function routerGeocodeFailureDetails(?array $result): array
+{
+    if (!$result) return ['reason' => 'provider_unavailable_or_rejected'];
+    $details = ['reason' => (string) ($result['reason'] ?? (($result['precision'] ?? null) === 'approximate' ? 'insufficient_precision' : 'not_found'))];
+    foreach (['provider', 'precision', 'location_type', 'partial_match'] as $field) {
+        if (array_key_exists($field, $result) && $result[$field] !== null) $details[$field] = $result[$field];
+    }
+    return $details;
 }
 
 function routerHaversine(float $lat1,float $lng1,float $lat2,float $lng2): float
