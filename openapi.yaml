@@ -84,7 +84,7 @@ paths:
   /couriers:
     post:
       tags: [Execution]
-      summary: Cria ou atualiza um entregador pelo identificador externo
+      summary: Cria ou atualiza um entregador pelo identificador externo na conta própria ou operacional autorizada
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
         required: true
@@ -112,7 +112,7 @@ paths:
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [route_job_id], properties: {route_job_id: {type: integer, minimum: 1}}}}}}
       responses:
-        '201': {description: Rota confirmada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '201': {description: Rota confirmada. Consulte GET /route.php pelo external_route_id para recuperar external_stop_id, sequence_no e delivery_external_id., content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/ValidationError'}
   /route-plans/confirm-external:
@@ -124,7 +124,7 @@ paths:
         required: true
         content: {application/json: {schema: {type: object, required: [route_job_id, integration_connection_id], properties: {route_job_id: {type: integer}, integration_connection_id: {type: integer}}}}}
       responses:
-        '201': {description: Rota confirmada}
+        '201': {description: Rota confirmada. Consulte GET /route.php com o mesmo integration_connection_id para recuperar as paradas da origem.}
         '403': {description: Conexão inativa ou não pertencente à conta autenticada}
   /route.php:
     get:
@@ -133,8 +133,9 @@ paths:
       parameters:
         - {name: id, in: query, schema: {type: integer}}
         - {name: external_route_id, in: query, schema: {type: string}}
+        - {name: integration_connection_id, in: query, schema: {type: integer, minimum: 1}, description: Obrigatório ao consultar rota confirmada para uma conta operacional conectada. A resposta contém somente paradas originadas pela credencial e conexão autenticadas.}
       responses:
-        '200': {description: Rota encontrada, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
+        '200': {description: Rota encontrada. Cada item de stops contém external_stop_id, sequence_no e delivery_external_id., content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/ValidationError'}
   /routes/active:
@@ -277,6 +278,7 @@ components:
       type: object
       required: [external_id, name]
       properties:
+        integration_connection_id: {type: integer, minimum: 1, description: Conexão operacional autorizada. Quando omitido, grava na conta da API key.}
         external_id: {type: string, maxLength: 100, examples: [motorista-10]}
         name: {type: string, maxLength: 160}
         phone: {type: [string, 'null'], pattern: '^\d{10,13}$'}

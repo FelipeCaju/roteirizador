@@ -11,3 +11,9 @@ function routerApiOperationalContext(array $client, array $input): array
     if (!$connection) routerApiError('integration_connection_unavailable', 'A conexão operacional não está ativa para esta credencial.', 403);
     return ['account_id' => (int)$connection['operational_account_id'], 'connection_id' => (int)$connection['id']];
 }
+
+/** Permite ao sistema de origem consultar apenas rotas criadas pela conexão autorizada. */
+function routerApiRouteContext(array $client, int $connectionId): array
+{
+    return routerApiOperationalContext($client, $connectionId > 0 ? ['integration_connection_id' => $connectionId] : []);
+}

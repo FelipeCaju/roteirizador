@@ -31,6 +31,8 @@ Se o sistema envia entregas para a própria conta operacional, não informe `int
 
 Se envia entregas para empresa ou entregador autônomo parceiro, informe a conexão autorizada em todas as etapas do fluxo. Nunca envie `account_id` do operador: o Roteirizador determina o destino pela conexão.
 
+Antes da prévia, envie o entregador para a mesma conta operacional usando `POST /api/v1/couriers` e o mesmo `integration_connection_id`. O identificador `external_id` do entregador deve ser estável no sistema parceiro.
+
 ## 4. Enviar uma entrega
 
 ```http
@@ -89,7 +91,7 @@ Para a própria conta operacional, use `POST /api/v1/route-plans/confirm` com `r
 
 ## 7. Consultar resultado
 
-Use `GET /api/v1/route.php?external_route_id=...` para rota, paradas e status. A especificação completa está em `openapi.yaml`.
+Use `GET /api/v1/route.php?external_route_id=...&integration_connection_id=12` para operação por conexão; para a própria conta, omita o segundo parâmetro. Cada parada retornada contém `external_stop_id`, `sequence_no` e `delivery_external_id`, que devem ser persistidos pelo consumidor. Em operação por conexão, a resposta contém somente as entregas daquela API key e conexão. A especificação completa está em `openapi.yaml`.
 
 ## 8. Segurança e suporte
 

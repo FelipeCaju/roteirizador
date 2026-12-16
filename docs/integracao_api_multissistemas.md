@@ -61,7 +61,7 @@ Toda escrita deve usar Idempotency-Key para impedir duplicação em reenvios.
 
 Uma credencial identifica a **conta de origem**. Quando essa conta executa as próprias entregas, ela não precisa informar conexão adicional. Quando ela envia pedidos para outra empresa ou para um autônomo, o administrador cria uma conexão ativa entre a origem e a **conta operacional**.
 
-O consumidor informa `integration_connection_id` em `POST /deliveries.php`, `POST /route-plans/preview` e `POST /route-plans/confirm-external`. O identificador não é um `account_id`: o servidor valida que a conexão pertence à conta autenticada e decide internamente a conta operacional. Assim, um consumidor nunca pode escolher livremente a fila de outro operador.
+O consumidor informa `integration_connection_id` em `POST /couriers`, `POST /deliveries.php`, `POST /route-plans/preview`, `POST /route-plans/confirm-external` e em `GET /route.php`. O identificador não é um `account_id`: o servidor valida que a conexão pertence à conta autenticada e decide internamente a conta operacional. Assim, um consumidor nunca pode escolher livremente a fila de outro operador.
 
 Cada entrega registra a origem, a credencial e a conexão usada. O identificador externo é único dentro da credencial de origem, permitindo que parceiros diferentes usem a mesma numeração de pedido sem colisão.
 
@@ -135,7 +135,8 @@ O Roteirizador define o contrato; ClicaDelivery, ERP e demais consumidores devem
 - Uma credencial de provisionamento é separada e serve somente para criar ou atualizar a conta e as identidades externas.
 - Uma empresa do tipo `company` também pode possuir API key; isso permite que o entregador use a interface do Roteirizador e que o sistema externo envie pedidos para a mesma empresa.
 - O consumidor deve usar `POST /api/v1/route-plans/preview` com `delivery_external_ids` e `courier_external_id`.
-- A confirmação retorna `external_route_id`; o consumidor consulta `GET /api/v1/route.php?external_route_id=...` para obter as paradas, seus `external_stop_id` e a sequência.
+- A confirmação retorna `external_route_id`; o consumidor consulta `GET /api/v1/route.php?external_route_id=...` para obter as paradas. Cada parada sempre informa `external_stop_id`, `sequence_no` e `delivery_external_id`.
+- Para operação por conexão, a consulta inclui o mesmo `integration_connection_id`. O Roteirizador valida a conexão e devolve exclusivamente as paradas originadas pela API key e conexão autenticadas, mesmo se a rota operacional tiver pedidos de outras origens.
 - O contrato completo e versionado está em `openapi.yaml`; integrações não devem assumir verbos, URLs ou campos não publicados nele.
 
 ### Onboarding de um novo sistema consumidor
@@ -153,10 +154,6 @@ Assim, um ERP, ClicaDelivery ou outro aplicativo não recebe permissão para vis
 2. Padronizar respostas, erros e paginação nos endpoints restantes.
 3. Implementar outbox transacional, webhooks genéricos assinados e retentativas.
 4. Adicionar testes de contrato, auditoria e homologação ponta a ponta com consumidor fictício.
-
-## Próxima sessão: entregador do ClicaDelivery
-
-Depois de validar o acompanhamento público, a integração deverá cadastrar ou atualizar o entregador por API usando `provider: "clicadelivery"` e um `external_courier_id` estável. O pedido também será enviado por API com seu identificador externo. O Roteirizador responderá com a rota e paradas atribuídas ao `courier_id` correspondente; o login do motoboy verá somente as rotas atribuídas a ele. Essa etapa não deve usar e-mail, CPF, sessão, arquivo PHP ou banco compartilhado entre os projetos.
 
 ## Acompanhamento público de uma rota
 

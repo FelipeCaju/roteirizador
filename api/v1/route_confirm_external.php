@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__.'/api.php';
 require_once dirname(__DIR__,2).'/includes/integration_connections.php';
-require_once dirname(__DIR__,2).'/includes/clicadelivery.php';
 
 routerApiMethod('POST');
 $client = routerApiClient();
@@ -30,6 +29,5 @@ try {
     foreach(($result['stops']??[]) as $index=>$item) $stop->execute([$routeId,$accountId,(int)$item['delivery_id'],'stop-'.$accountId.'-'.$routeId.'-'.($index+1),$index+1,$item['distance_from_prev_km']??0,(int)round((float)($item['duration_from_prev_min']??0))]);
     $pdo->prepare("UPDATE route_jobs SET status='confirmed',confirmed_at=NOW() WHERE id=?")->execute([$jobId]);
     $pdo->commit();
-    routerClicaAssignRoute($routeId);
     routerApiIdempotencyRespond($idem,['ok'=>true,'data'=>['route_id'=>$routeId,'external_route_id'=>$external,'status'=>'planned']],201);
 } catch (Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); routerApiError('route_confirm_failed','Não foi possível confirmar a rota.',500); }

@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/api.php';
-require_once dirname(__DIR__, 2) . '/includes/clicadelivery.php';
 require_once dirname(__DIR__, 2) . '/includes/notifications.php';
 
 routerApiMethod('POST');
@@ -53,7 +52,6 @@ try {
     $delivery = ['id'=>(int) $stop['delivery_id'], 'external_id'=>$stop['delivery_external_id'], 'recipient_name'=>$stop['recipient_name'], 'recipient_phone'=>$stop['recipient_phone']];
     if ($event === 'started') $notification = routerNotifyDeliveryStarted($route, ['id'=>(int) $stop['id']], $delivery);
     elseif ($event !== 'arrived') {
-        routerClicaDeliveryOutcome((int) $stop['delivery_id'], $event);
         $notification = routerNotifyDeliveryEvent($route, ['id'=>(int) $stop['id']], $delivery, $event === 'delivered' ? 'delivery_delivered' : 'delivery_not_delivered', $observation);
     }
     routerApiIdempotencyRespond($idem, ['ok'=>true, 'data'=>array_filter(['external_stop_id'=>$external, 'status'=>$event, 'route_id'=>(int) $stop['route_id'], 'notification'=>$notification])], 200);
