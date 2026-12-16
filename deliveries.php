@@ -6,9 +6,9 @@ $user = routerRequireAuth();
 
 $filter = (string) ($_GET['filter'] ?? 'all');
 $filters = [
-    'all' => ['label' => 'Todas', 'where' => "status <> 'cancelled'"],
-    'available' => ['label' => 'Disponíveis', 'where' => "status = 'ready'"],
-    'in_route' => ['label' => 'Em rota', 'where' => "status IN ('routed','in_progress')"],
+    'all' => ['label' => 'Todas', 'where' => "d.status <> 'cancelled'"],
+    'available' => ['label' => 'Disponíveis', 'where' => "d.status = 'ready'"],
+    'in_route' => ['label' => 'Em rota', 'where' => "d.status IN ('routed','in_progress')"],
 ];
 if (!isset($filters[$filter])) $filter = 'all';
 $stmt = routerDb()->prepare('SELECT d.*,c.name AS api_client_name,source_account.name AS source_account_name FROM deliveries d LEFT JOIN api_clients c ON c.id=d.source_api_client_id LEFT JOIN accounts source_account ON source_account.id=d.source_account_id WHERE d.account_id = ? AND ' . $filters[$filter]['where'] . ' ORDER BY d.id DESC LIMIT 100');
