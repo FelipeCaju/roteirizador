@@ -55,7 +55,21 @@ POST /api/v1/deliveries.php
 
 `external_id` é o identificador estável do pedido no sistema parceiro. Ele pode ser atualizado enquanto a entrega estiver disponível; entregas já roteirizadas ou concluídas não podem ser sobrescritas.
 
-## 5. Solicitar prévia
+## Roteirização e retorno de eventos
+
+O sistema externo envia e atualiza entregas. Ele não cria nem inicia rotas: o operador do Roteirizador seleciona as entregas na tela **Rotas**. Para receber atualizações, cadastre um webhook HTTPS:
+
+```http
+POST /api/v1/webhooks/subscription
+```
+
+```json
+{"url":"https://sistema.exemplo.com/webhooks/roteirizador","secret":"segredo-com-no-minimo-24-caracteres"}
+```
+
+O Roteirizador envia somente entregas criadas por aquela API key, com `X-Router-Event-Id`, `X-Router-Timestamp` e `X-Router-Signature: sha256=<HMAC do timestamp.corpo>`. Eventos: `delivery.route_started` (inclui `tracking_url` individual), `delivery.en_route`, `delivery.delivered` e `delivery.not_delivered`.
+
+## 5. Fluxos avançados
 
 ```http
 POST /api/v1/route-plans/preview

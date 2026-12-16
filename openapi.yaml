@@ -92,6 +92,12 @@ paths:
       responses:
         '201': {description: Entregador gravado, content: {application/json: {schema: {$ref: '#/components/schemas/Success'}}}}
         '422': {$ref: '#/components/responses/ValidationError'}
+  /webhooks/subscription:
+    post:
+      tags: [Webhooks]
+      summary: Cadastra o destino de eventos da API key autenticada
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [url, secret], properties: {url: {type: string, format: uri}, secret: {type: string, minLength: 24}}}}}}
+      responses: {'201': {description: Webhook ativo}}
   /route-plans/preview:
     post:
       tags: [Routes]
