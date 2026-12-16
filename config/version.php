@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const ROUTER_VERSION = '1.31.2';
-const ROUTER_BUILD = '20261216.9';
+const ROUTER_VERSION = '1.31.3';
+const ROUTER_BUILD = '20261216.10';
 
 function appVersionLabel(string $product = 'router'): string
 {
