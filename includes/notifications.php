@@ -63,6 +63,7 @@ function routerEvolutionSendText(string $phone,string $message): array
 
 function routerNotifyDeliveryEvent(array $route,array $stop,array $delivery,string $event,?string $observation=null): string
 {
+    require_once __DIR__.'/integration_delivery_events.php';
     $pdo=routerDb();$phone=preg_replace('/\D+/','',(string)($delivery['recipient_phone']??''));
     $name=trim((string)($delivery['recipient_name']??''))?:'cliente';
     $reference=!empty($delivery['external_id'])?' '.$delivery['external_id']:'';
@@ -71,6 +72,8 @@ function routerNotifyDeliveryEvent(array $route,array $stop,array $delivery,stri
     $insert->execute([(int)$route['account_id'],(int)$route['id'],(int)$stop['id'],(int)$delivery['id'],$event,$phone?:null,$message]);
     if($insert->rowCount()===0)return 'already_sent';
     $id=(int)$pdo->lastInsertId();
+    $webhookEvent=['delivery_delivered'=>'delivery.delivered','delivery_not_delivered'=>'delivery.not_delivered'][$event]??null;
+    if($webhookEvent)routerIntegrationQueueDeliveryEvent((int)$route['id'],(int)$delivery['id'],$webhookEvent,$event==='delivery_not_delivered'?['observation'=>$observation]:[]);
     return routerSendNotification($id);
 }
 
