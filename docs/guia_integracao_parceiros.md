@@ -1,51 +1,125 @@
 # Guia de integração — Roteirizador API
 
-Este guia é destinado à equipe técnica de qualquer sistema que envia pedidos para o Roteirizador. A integração é HTTP/JSON; não use acesso ao banco, arquivos, sessões ou credenciais de outro produto.
+Este é o guia único para qualquer empresa, ERP, loja, marketplace ou aplicativo que queira enviar entregas ao Roteirizador. A integração é sempre servidor a servidor, usando HTTPS e JSON.
 
-## 1. Informações que o parceiro recebe
+> O sistema parceiro envia e atualiza entregas. O operador do Roteirizador escolhe as entregas, calcula a rota e executa o percurso dentro do próprio Roteirizador.
 
-O administrador do Roteirizador fornece, por canal seguro:
+## 1. O que o parceiro recebe
 
-- URL base da API;
-- API key da conta de origem;
-- `integration_connection_id`, somente quando as entregas forem executadas por outra conta operacional;
-- limites de requisição e ambiente (homologação ou produção).
+O administrador do Roteirizador fornece por canal seguro:
 
-Guarde a API key exclusivamente no backend. Nunca envie a chave para navegador, aplicativo móvel, logs ou tickets.
+- URL base da API, por exemplo `https://roteirizador.exemplo.com.br/api/v1`;
+- uma API key exclusiva da empresa, iniciada por `rtr_`;
+- `integration_connection_id`, somente quando a empresa que envia as entregas for diferente da empresa ou entregador que fará a operação;
+- limite de requisições e ambiente (homologação ou produção).
 
-## 2. Cabeçalhos
+Guarde a API key apenas no backend. Nunca envie a chave ao navegador, aplicativo móvel, logs, chamados ou banco de dados do cliente sem cifragem.
 
-Toda chamada autenticada usa:
+## 2. Visão do fluxo
 
-```http
-Authorization: Bearer rtr_SUA_CHAVE
-Content-Type: application/json
-Idempotency-Key: identificador-estavel-da-operacao
+```text
+Sistema parceiro --POST /deliveries.php--> Roteirizador / Entregas
+                                                |
+                                      operador seleciona e cria rota
+                                                |
+Sistema parceiro <-- webhook assinado ----------+
 ```
 
-Uma `Idempotency-Key` deve ser reutilizada apenas ao repetir exatamente a mesma operação.
+O parceiro não cria rota, não escolhe entregador, não calcula a sequência e não acessa o banco do Roteirizador. O Roteirizador é responsável pela geocodificação, cálculo, seleção manual das entregas pelo operador e execução da rota.
 
-## 3. Escolha da operação
+## 3. Cabeçalhos e idempotência
 
-Se o sistema envia entregas para a própria conta operacional, não informe `integration_connection_id`.
+Toda escrita usa estes cabeçalhos:
 
-Se envia entregas para empresa ou entregador autônomo parceiro, informe a conexão autorizada em todas as etapas do fluxo. Nunca envie `account_id` do operador: o Roteirizador determina o destino pela conexão.
+```http
+Authorization: Bearer rtr_SUA_API_KEY
+Content-Type: application/json
+Idempotency-Key: chave-estavel-da-operacao
+```
 
-Antes da prévia, envie o entregador para a mesma conta operacional usando `POST /api/v1/couriers` e o mesmo `integration_connection_id`. O identificador `external_id` do entregador deve ser estável no sistema parceiro.
+Use uma `Idempotency-Key` de 8 a 120 caracteres. Repita a mesma chave somente para reenviar exatamente o mesmo conteúdo. Quando os dados do pedido mudarem, gere outra chave; uma boa estratégia é combinar o ID externo do pedido com um hash do payload.
 
-## 4. Enviar uma entrega
+Exemplo:
+
+```text
+delivery:pedido-1001:sha256-do-payload
+```
+
+## 4. Enviar ou atualizar uma entrega
 
 ```http
 POST /api/v1/deliveries.php
 ```
 
+Exemplo para uma empresa que opera as próprias entregas:
+
 ```json
 {
-  "integration_connection_id": 12,
-  "external_id": "order-1001",
+  "external_id": "pedido-1001",
   "source_label": "Bar do Lau",
   "recipient_name": "Maria Silva",
   "recipient_phone": "19999999999",
+  "postal_code": "13500000",
+  "street": "Rua Exemplo",
+  "number": "100",
+  "complement": "Casa",
+  "district": "Centro",
+  "city": "Rio Claro",
+  "state": "SP",
+  "reference_note": "Pedir no portão"
+}
+```
+
+Campos obrigatórios: `external_id`, `postal_code`, `street`, `number`, `city` e `state`.
+
+| Campo | Regra |
+| --- | --- |
+| `external_id` | Identificador estável e único do pedido na conta operacional. Use prefixo se houver mais de um parceiro. |
+| `source_label` | Nome legível da loja, filial ou origem comercial. É mostrado no card da entrega, por exemplo `Bar do Lau`. |
+| `recipient_name` / `recipient_phone` | Dados do destinatário, quando disponíveis. Telefone deve conter DDD. |
+| `postal_code` | CEP com 8 números. |
+| `street`, `number`, `city`, `state` | Endereço do destinatário. `number` deve conter somente algarismos e `state` deve ser a UF com duas letras. |
+| `complement`, `district`, `reference_note` | Opcionais. |
+
+O mesmo `external_id` atualiza a entrega enquanto ela estiver disponível ou não entregue. Depois que o operador a coloca em rota, inicia ou finaliza a entrega, ela não pode ser sobrescrita pelo parceiro.
+
+Resposta de sucesso:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "deliveries": [{"id": 123, "status": "ready"}]
+  }
+}
+```
+
+`ready` significa que a entrega está disponível na tela **Entregas** do Roteirizador. O Roteirizador geocodifica e valida o endereço quando o operador for calcular a rota. Se um endereço não puder ser localizado, o lote falha e as entregas voltam automaticamente para a fila para correção.
+
+### Envio em lote
+
+Envie até 100 itens por chamada:
+
+```json
+{
+  "deliveries": [
+    {"external_id":"pedido-1001","source_label":"Bar do Lau","postal_code":"13500000","street":"Rua A","number":"10","city":"Rio Claro","state":"SP"},
+    {"external_id":"pedido-1002","source_label":"Bar do Lau","postal_code":"13500000","street":"Rua B","number":"20","city":"Rio Claro","state":"SP"}
+  ]
+}
+```
+
+## 5. Operação em outra conta
+
+Use este modo somente se uma empresa envia pedidos, mas outra empresa ou um entregador autônomo irá operá-los no Roteirizador.
+
+O administrador cria a conexão operacional e informa o ID autorizado. Inclua-o no mesmo nível do payload:
+
+```json
+{
+  "integration_connection_id": 12,
+  "external_id": "pedido-1001",
+  "source_label": "Bar do Lau",
   "postal_code": "13500000",
   "street": "Rua Exemplo",
   "number": "100",
@@ -54,66 +128,120 @@ POST /api/v1/deliveries.php
 }
 ```
 
-`external_id` é o identificador estável do pedido no sistema parceiro. `source_label` é o nome legível da loja, filial ou origem comercial do pedido, exibido no card da entrega. Ele pode ser atualizado enquanto a entrega estiver disponível; entregas já roteirizadas ou concluídas não podem ser sobrescritas.
+Nunca envie `account_id`. O Roteirizador valida a conexão, determina a conta operacional e impede que uma credencial envie entregas para uma conta não autorizada.
 
-## Roteirização e retorno de eventos
+## 6. Cadastrar o webhook
 
-O sistema externo envia e atualiza entregas. Ele não cria nem inicia rotas: o operador do Roteirizador seleciona as entregas na tela **Rotas**. Para receber atualizações, cadastre um webhook HTTPS:
+Cadastre o webhook uma vez por API key e atualize-o se a URL ou o segredo mudar:
 
 ```http
 POST /api/v1/webhooks/subscription
 ```
 
 ```json
-{"url":"https://sistema.exemplo.com/webhooks/roteirizador","secret":"segredo-com-no-minimo-24-caracteres"}
-```
-
-O Roteirizador envia somente entregas criadas por aquela API key, com `X-Router-Event-Id`, `X-Router-Timestamp` e `X-Router-Signature: sha256=<HMAC do timestamp.corpo>`. Eventos: `delivery.route_started` (inclui `tracking_url` individual), `delivery.en_route`, `delivery.delivered` e `delivery.not_delivered`.
-
-O administrador do Roteirizador deve agendar `php tools/dispatch_webhooks.php` a cada minuto no servidor. As falhas são reenviadas após 1, 5, 15, 60 e 240 minutos; após seis tentativas, ficam registradas como falha para auditoria.
-
-## 5. Fluxos avançados
-
-```http
-POST /api/v1/route-plans/preview
-```
-
-```json
 {
-  "integration_connection_id": 12,
-  "external_reference": "route-batch-20261211-1",
-  "courier_external_id": "courier-18",
-  "delivery_external_ids": ["order-1001", "order-1002"],
-  "origin": {"label": "Loja", "address": "Rua A, 10, Rio Claro - SP", "lat": -22.411, "lng": -47.561},
-  "destination": {"mode": "return_to_origin"},
-  "scheduled_for": "2026-12-12"
+  "url": "https://sistema.exemplo.com/api/webhooks/roteirizador",
+  "secret": "segredo-aleatorio-com-pelo-menos-24-caracteres"
 }
 ```
 
-A resposta retorna `route_job_id`, a sequência calculada, distância, duração e geometria. Em `origin`, `lat` e `lng` são opcionais, mas devem ser enviados juntos quando o parceiro já possuir coordenadas confiáveis; eles têm prioridade sobre a geocodificação do endereço. Sem coordenadas, o Roteirizador geocodifica o endereço e, em caso de falha, responde `geocode_failed` com o motivo seguro por item (`not_found`, `insufficient_precision`, `provider_not_configured` ou `provider_unavailable_or_rejected`).
+A URL deve usar HTTPS e o segredo deve ter ao menos 24 caracteres. Gere um segredo diferente por empresa/credencial, guarde-o cifrado no backend e nunca o exponha no navegador.
 
-## 6. Confirmar a rota
+O Roteirizador armazena o segredo cifrado e envia eventos apenas das entregas criadas por aquela API key.
 
-Para uma conexão entre contas:
+## 7. Eventos recebidos
 
-```http
-POST /api/v1/route-plans/confirm-external
-```
+| Evento | Quando ocorre | Informação principal |
+| --- | --- | --- |
+| `delivery.route_started` | O operador iniciou a rota que contém a entrega. | Inclui `tracking_url` individual. |
+| `delivery.en_route` | O entregador iniciou a parada daquela entrega. | Inclui a sequência da parada. |
+| `delivery.delivered` | A entrega foi concluída. | `delivery_external_id`. |
+| `delivery.not_delivered` | A entrega não foi concluída. | Pode incluir `observation`. |
+
+Exemplo de corpo:
 
 ```json
-{"integration_connection_id":12,"route_job_id":345}
+{
+  "id": "id-unico-do-evento",
+  "type": "delivery.route_started",
+  "occurred_at": "2026-12-18T15:30:00Z",
+  "data": {
+    "delivery_external_id": "pedido-1001",
+    "route_id": 45,
+    "tracking_url": "https://roteirizador.exemplo.com.br/delivery_tracking.php?token=..."
+  }
+}
 ```
 
-Para a própria conta operacional, use `POST /api/v1/route-plans/confirm` com `route_job_id`.
+O `tracking_url` é individual: mostra somente o andamento daquela entrega, não as demais paradas da rota. Envie-o ao cliente no evento `delivery.route_started`, para que ele possa acompanhar desde a saída do entregador.
 
-## 7. Consultar resultado
+## 8. Validar a assinatura do webhook
 
-Use `GET /api/v1/route.php?external_route_id=...&integration_connection_id=12` para operação por conexão; para a própria conta, omita o segundo parâmetro. Cada parada retornada contém `external_stop_id`, `sequence_no` e `delivery_external_id`, que devem ser persistidos pelo consumidor. Em operação por conexão, a resposta contém somente as entregas daquela API key e conexão. A especificação completa está em `openapi.yaml`.
+O Roteirizador envia:
 
-## 8. Segurança e suporte
+```http
+Content-Type: application/json
+X-Router-Event: delivery.delivered
+X-Router-Event-Id: id-unico-do-evento
+X-Router-Timestamp: 1766071800
+X-Router-Signature: sha256=<hmac>
+```
 
-- Trate HTTP 401/403 como problema de credencial ou conexão autorizada.
-- Trate HTTP 409 como conflito de estado ou idempotência.
-- Respeite `Retry-After` em HTTP 429.
-- Registre `X-Request-Id` em falhas 5xx para suporte.
-- Webhooks genéricos ainda estão em evolução; até sua ativação, consulte o status pela API.
+Para validar:
+
+1. Leia o corpo bruto, sem convertê-lo antes da validação.
+2. Rejeite timestamps fora de uma janela curta, por exemplo cinco minutos.
+3. Calcule `HMAC-SHA256(timestamp + "." + corpo_bruto, segredo)`.
+4. Compare o resultado de forma segura com o valor após `sha256=` em `X-Router-Signature`.
+5. Deduplicate `X-Router-Event-Id` ou o campo `id` do corpo antes de aplicar o evento.
+6. Responda `2xx` somente depois de persistir o evento e atualizar o pedido local.
+
+O Roteirizador tenta novamente falhas após 1, 5, 15, 60 e 240 minutos. Após seis tentativas, o evento fica registrado como falha para auditoria. O administrador do Roteirizador deve manter o processador de webhooks agendado uma vez por minuto:
+
+```text
+php /caminho/do/roteirizador/tools/dispatch_webhooks.php
+```
+
+## 9. Cancelar uma entrega
+
+Enquanto ela ainda não tiver sido vinculada a uma rota ou iniciada:
+
+```http
+DELETE /api/v1/deliveries/{external_delivery_id}
+```
+
+Envie também `Authorization` e `Idempotency-Key`. O retorno `409 delivery_unavailable` significa que a entrega já está em operação e não pode ser cancelada pela API.
+
+## 10. Tratamento de respostas
+
+| HTTP | Ação esperada |
+| --- | --- |
+| `201` / `200` | Operação concluída. Persista referências e o estado retornado. |
+| `401` | API key ausente, inválida ou revogada. Não tente novamente sem corrigir a credencial. |
+| `403` | Conexão operacional não permitida ou conta indisponível. |
+| `409` | Conflito de estado ou de idempotência. Não repita com a mesma chave e conteúdo diferente. |
+| `422` | Dados inválidos. Corrija os campos informados em `error.details`. |
+| `429` | Limite excedido. Aguarde o cabeçalho `Retry-After`. |
+| `5xx` | Falha temporária. Reenvie com a mesma `Idempotency-Key` e registre `X-Request-Id` para suporte. |
+
+## 11. Regras obrigatórias
+
+- Não acesse o banco, arquivos, sessões ou funções internas do Roteirizador.
+- Não envie `account_id` para escolher a conta operacional.
+- Não envie API key, segredo de webhook ou dados sensíveis ao frontend.
+- Toda alteração de pedido deve ser enviada pelo backend do parceiro.
+- Use IDs externos estáveis e idempotência em toda escrita.
+- Use somente HTTPS em produção.
+
+## 12. Checklist de homologação
+
+1. Cadastre uma API key para a empresa correta.
+2. Cadastre o webhook e valide uma chamada assinada no receptor.
+3. Envie uma entrega com endereço completo e `source_label`.
+4. Confirme que ela aparece em **Entregas** com o nome da origem correto.
+5. No Roteirizador, selecione a entrega e calcule a rota.
+6. Inicie a rota e confira o evento `delivery.route_started` e o link individual.
+7. Inicie a parada, conclua-a e confira os eventos `delivery.en_route` e `delivery.delivered`.
+8. Repita uma chamada com a mesma `Idempotency-Key` e payload; ela não pode criar duplicidade.
+
+Para a descrição completa dos endpoints técnicos, use o arquivo OpenAPI fornecido pelo administrador junto deste guia.
