@@ -26,7 +26,6 @@ if($unresolved||!$origin||count($stops)!==count($deliveries)){
         $linked=$pdo->prepare('SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=? FOR UPDATE');$linked->execute([$jobId]);$deliveryIds=array_map('intval',array_column($linked->fetchAll(),'delivery_id'));
         $pdo->prepare("UPDATE route_jobs SET status='failed',response_json=?,error_message=? WHERE id=? AND account_id=?")->execute([json_encode($payload,JSON_UNESCAPED_UNICODE),'Existem endereços que precisam de correção.',$jobId,$accountId]);
         if($deliveryIds){$marks=implode(',',array_fill(0,count($deliveryIds),'?'));$pdo->prepare("UPDATE deliveries SET status='ready' WHERE account_id=? AND status='routed' AND id IN ($marks)")->execute(array_merge([$accountId],$deliveryIds));}
-        $pdo->prepare('DELETE FROM route_job_deliveries WHERE route_job_id=?')->execute([$jobId]);
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     header('Location: '.routerUrl('route_view.php?id='.$jobId.'&error=unresolved'));exit;

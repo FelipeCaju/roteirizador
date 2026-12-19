@@ -69,11 +69,11 @@ if ($editJobId > 0) {
     $stmt->execute([$editJobId]);
     $selected = array_map('intval', array_column($stmt->fetchAll(), 'delivery_id'));
     $extraSelected=array_values(array_unique(array_filter(array_map('intval',explode(',',(string)($_GET['delivery_ids']??''))))));
-    if($extraSelected){$marks=implode(',',array_fill(0,count($extraSelected),'?'));$extra=routerDb()->prepare("SELECT id FROM deliveries d WHERE d.account_id=? AND d.status='ready' AND d.id IN ($marks) AND NOT EXISTS (SELECT 1 FROM route_job_deliveries x JOIN route_jobs j ON j.id=x.route_job_id LEFT JOIN routes r ON r.route_job_id=j.id WHERE x.delivery_id=d.id AND j.status<>'cancelled' AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled')))");$extra->execute(array_merge([$accountId],$extraSelected));$selected=array_values(array_unique(array_merge($selected,array_map('intval',array_column($extra->fetchAll(),'id')))));}
-    if($selected){$marks=implode(',',array_fill(0,count($selected),'?'));$conflictStmt=routerDb()->prepare("SELECT DISTINCT rjd.delivery_id FROM route_job_deliveries rjd JOIN route_jobs rj ON rj.id=rjd.route_job_id LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rjd.route_job_id<>? AND rjd.delivery_id IN ($marks) AND rj.status<>'cancelled' AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled'))");$conflictStmt->execute(array_merge([$editJobId],$selected));$conflicted=array_map('intval',array_column($conflictStmt->fetchAll(),'delivery_id'));}
+    if($extraSelected){$marks=implode(',',array_fill(0,count($extraSelected),'?'));$extra=routerDb()->prepare("SELECT id FROM deliveries d WHERE d.account_id=? AND d.status='ready' AND d.id IN ($marks) AND NOT EXISTS (SELECT 1 FROM route_job_deliveries x JOIN route_jobs j ON j.id=x.route_job_id LEFT JOIN routes r ON r.route_job_id=j.id WHERE x.delivery_id=d.id AND j.status NOT IN ('cancelled','failed') AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled')))");$extra->execute(array_merge([$accountId],$extraSelected));$selected=array_values(array_unique(array_merge($selected,array_map('intval',array_column($extra->fetchAll(),'id')))));}
+    if($selected){$marks=implode(',',array_fill(0,count($selected),'?'));$conflictStmt=routerDb()->prepare("SELECT DISTINCT rjd.delivery_id FROM route_job_deliveries rjd JOIN route_jobs rj ON rj.id=rjd.route_job_id LEFT JOIN routes r ON r.route_job_id=rj.id WHERE rjd.route_job_id<>? AND rjd.delivery_id IN ($marks) AND rj.status NOT IN ('cancelled','failed') AND (r.id IS NULL OR r.status NOT IN ('completed','cancelled'))");$conflictStmt->execute(array_merge([$editJobId],$selected));$conflicted=array_map('intval',array_column($conflictStmt->fetchAll(),'delivery_id'));}
 }
 
-$deliverySql = "SELECT d.id,d.recipient_name,d.address_text,d.recipient_phone FROM deliveries d WHERE d.account_id=? AND ((d.status='ready' AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ax JOIN route_jobs aj ON aj.id=ax.route_job_id LEFT JOIN routes ar ON ar.route_job_id=aj.id WHERE ax.delivery_id=d.id AND aj.status<>'cancelled' AND (ar.id IS NULL OR ar.status NOT IN ('completed','cancelled'))))";
+$deliverySql = "SELECT d.id,d.recipient_name,d.address_text,d.recipient_phone FROM deliveries d WHERE d.account_id=? AND ((d.status='ready' AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ax JOIN route_jobs aj ON aj.id=ax.route_job_id LEFT JOIN routes ar ON ar.route_job_id=aj.id WHERE ax.delivery_id=d.id AND aj.status NOT IN ('cancelled','failed') AND (ar.id IS NULL OR ar.status NOT IN ('completed','cancelled'))))";
 $deliveryArgs = [$accountId];
 if ($selected) { $deliverySql .= ' OR d.id IN (' . implode(',', array_fill(0,count($selected),'?')) . ')'; $deliveryArgs = array_merge($deliveryArgs,$selected); }
 $deliverySql .= ') ORDER BY d.id DESC';
@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($selected) {
         $marks = implode(',', array_fill(0, count($selected), '?'));
         $availability = $editJobId > 0 ? "(d.status='ready' OR d.id IN (SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=?))" : "d.status='ready'";
-        $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status<>'cancelled' AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
+        $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status NOT IN ('cancelled','failed') AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
         $check = routerDb()->prepare("SELECT d.id FROM deliveries d WHERE d.account_id = ? AND $availability $otherRoute AND d.id IN ($marks)");
         $check->execute(array_merge([$accountId], $editJobId > 0 ? [$editJobId,$editJobId] : [], $selected));
         $validDeliveryIds = array_map('intval', array_column($check->fetchAll(), 'id'));
@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $marks = implode(',', array_fill(0, count($validDeliveryIds), '?'));
             $availability = $editJobId > 0 ? "(d.status='ready' OR d.id IN (SELECT delivery_id FROM route_job_deliveries WHERE route_job_id=?))" : "d.status='ready'";
-            $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status<>'cancelled' AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
+            $otherRoute = $editJobId > 0 ? "AND NOT EXISTS (SELECT 1 FROM route_job_deliveries ox JOIN route_jobs oj ON oj.id=ox.route_job_id LEFT JOIN routes oroute ON oroute.route_job_id=oj.id WHERE ox.delivery_id=d.id AND ox.route_job_id<>? AND oj.status NOT IN ('cancelled','failed') AND (oroute.id IS NULL OR oroute.status NOT IN ('completed','cancelled')))" : '';
             $lock = $pdo->prepare("SELECT d.id FROM deliveries d WHERE d.account_id = ? AND $availability $otherRoute AND d.id IN ($marks) FOR UPDATE");
             $lock->execute(array_merge([$accountId], $editJobId > 0 ? [$editJobId,$editJobId] : [], $validDeliveryIds));
             if (count($lock->fetchAll()) !== count($validDeliveryIds)) {
