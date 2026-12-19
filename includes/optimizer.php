@@ -104,6 +104,15 @@ function routerGeocode(int $accountId, string $address): ?array
     return $result && ($result['precision'] ?? null) === 'exact' ? ['lat'=>$result['lat'], 'lng'=>$result['lng']] : null;
 }
 
+/** Reaproveita apenas coordenadas já validadas para a própria entrega. */
+function routerStoredDeliveryCoordinates(array $delivery): ?array
+{
+    if (!in_array((string)($delivery['geocode_status'] ?? ''), ['found','manual'], true)) return null;
+    $lat=$delivery['lat'] ?? null;$lng=$delivery['lng'] ?? null;
+    if (!is_numeric($lat)||!is_numeric($lng)||(float)$lat < -90||(float)$lat > 90||(float)$lng < -180||(float)$lng > 180) return null;
+    return ['lat'=>(float)$lat,'lng'=>(float)$lng];
+}
+
 /** Retorna somente informações seguras para o consumidor corrigir a entrada. */
 function routerGeocodeFailureDetails(?array $result): array
 {
