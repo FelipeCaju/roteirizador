@@ -13,7 +13,7 @@ try {
     $stmt=$pdo->prepare("SELECT * FROM route_jobs WHERE id=? AND account_id=? AND status='previewed' FOR UPDATE");$stmt->execute([$jobId,$accountId]);$job=$stmt->fetch();
     if(!$job)throw new RuntimeException('A rota precisa estar calculada antes da confirmação.');
     $exists=$pdo->prepare("SELECT id FROM routes WHERE route_job_id=? AND account_id=? LIMIT 1 FOR UPDATE");$exists->execute([$jobId,$accountId]);if($exists->fetchColumn())throw new RuntimeException('Esta rota já foi confirmada.');
-    $result=json_decode((string)$job['response_json'],true);if(empty($result['stops'])||empty($result['road_geometry_available']))throw new RuntimeException('O traçado por ruas precisa estar disponível para confirmar.');
+    $result=json_decode((string)$job['response_json'],true);if(empty($result['stops']))throw new RuntimeException('A rota precisa conter ao menos uma parada para confirmação.');
     $request=json_decode((string)$job['request_json'],true)?:[];$courierId=!empty($request['courier_id'])?(int)$request['courier_id']:null;
     if($courierId){$courier=$pdo->prepare("SELECT id FROM couriers WHERE id=? AND account_id=? AND status='active'");$courier->execute([$courierId,$accountId]);if(!$courier->fetchColumn())throw new RuntimeException('O entregador selecionado não está disponível.');}
     $externalRouteId='route-'.$accountId.'-'.$jobId.'-'.bin2hex(random_bytes(4));$token=bin2hex(random_bytes(24));

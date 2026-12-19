@@ -32,3 +32,14 @@ function routerRemainingNavigationUrl(array $route,array $stops): ?string
     if($waypoints)$params['waypoints']=implode('|',array_map(fn($stop)=>$stop['lat'].','.$stop['lng'],$waypoints));
     return 'https://www.google.com/maps/dir/?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
 }
+
+function routerRefreshNavigationUrl(int $routeId, int $accountId): ?string
+{
+    $routeStmt=routerDb()->prepare('SELECT * FROM routes WHERE id=? AND account_id=? LIMIT 1');
+    $routeStmt->execute([$routeId,$accountId]);$route=$routeStmt->fetch();
+    if(!$route)return null;
+    $stops=routerExecutionStops($routeId,$accountId);
+    $url=in_array((string)$route['status'],['planned','in_progress'],true)?routerRemainingNavigationUrl($route,$stops):null;
+    routerDb()->prepare('UPDATE routes SET navigation_url=? WHERE id=? AND account_id=?')->execute([$url,$routeId,$accountId]);
+    return $url;
+}
